@@ -1053,8 +1053,66 @@
       footer a { color: var(--fg-2); text-decoration: none; }
       footer a:hover { color: var(--accent-bright); }
 
+      /* Programmatic SDK Showcase */
+      .sdk-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+        gap: 18px;
+        align-items: stretch;
+      }
+      .sdk-grid > * { min-width: 0; }
+      .sdk-code-card {
+        background: linear-gradient(160deg, rgba(13, 19, 34, 0.94), rgba(8, 12, 22, 0.96));
+        border: 1px solid var(--border-strong);
+        border-radius: 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .sdk-code-bar {
+        padding: 11px 16px;
+        background: rgba(18, 26, 44, 0.95);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-family: var(--mono);
+        font-size: 0.78rem;
+        color: var(--fg-2);
+      }
+      .sdk-pre {
+        margin: 0;
+        padding: 18px 20px;
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 0.8rem;
+        line-height: 1.62;
+        color: #e2e8f0;
+      }
+      .sdk-kw { color: #a5b4fc; }
+      .sdk-fn { color: #38bdf8; }
+      .sdk-str { color: #4ade80; }
+      .sdk-cm { color: #64748b; }
+      .export-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .export-chip {
+        font-family: var(--mono);
+        font-size: 0.74rem;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--accent) 12%, rgba(15, 23, 42, 0.85));
+        border: 1px solid color-mix(in oklab, var(--accent) 26%, transparent);
+        color: var(--accent-bright);
+      }
+
       /* Tablet Breakpoint */
       @media (max-width: 960px) {
+        .sdk-grid { grid-template-columns: 1fr; }
         .playground { grid-template-columns: 1fr; }
         .bento { grid-template-columns: repeat(2, 1fr); }
         .card, .card-wide { grid-column: span 1; }
@@ -1154,6 +1212,7 @@
           <a class="nav-hide-mobile" href="#playground">Live Mini App</a>
           <a class="nav-hide-mobile" href="#features">Capabilities</a>
           <a class="nav-hide-mobile" href="#architecture">Architecture</a>
+          <a class="nav-hide-mobile" href="#sdk">SDK</a>
           <a class="nav-hide-mobile" href="privacy.html">Privacy</a>
           <a href="https://github.com/zyr3x/antigravity-telegram-bridge">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1181,7 +1240,7 @@
       <div class="wrap hero-inner">
         <div class="badge">
           <span class="pulse-dot" aria-hidden="true"></span>
-          Antigravity Plugin · v2.4 · 100% Local · 0 Idle Tokens
+          Antigravity Plugin · v2.5 · Modular SDK · 0 Idle Tokens
         </div>
         <h1>
           Turn Telegram into a <span class="grad-text">zero-server UI, voice &amp; multi-chat cockpit</span>
@@ -1214,7 +1273,7 @@
         </div>
 
         <div class="hero-meta-links">
-          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/releases/latest">Latest Release v2.4.0 ↗</a>
+          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/releases/latest">Latest Release v2.5.0 ↗</a>
           <a href="antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/telegram-bridge">Open in Antigravity ↗</a>
           <a href="privacy.html">Local-First Privacy</a>
         </div>
@@ -1481,7 +1540,7 @@
             <thead>
               <tr>
                 <th scope="col">Capability</th>
-                <th scope="col" class="col-highlight">Bridge for Telegram v2.4</th>
+                <th scope="col" class="col-highlight">Bridge for Telegram v2.5</th>
                 <th scope="col">LLM Cron Polling</th>
                 <th scope="col">Cloud Webhooks</th>
               </tr>
@@ -1489,31 +1548,31 @@
             <tbody>
               <tr>
                 <td><strong>Idle Token Cost</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">0 tokens (Sidecar)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">0 tokens (Sidecar)</span></td>
                 <td data-label="Cron Polling">50k–200k+ tok/day</td>
                 <td data-label="Webhooks">0 tokens</td>
               </tr>
               <tr>
                 <td><strong>Server / Domain</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">None (100% Local)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">None (100% Local)</span></td>
                 <td data-label="Cron Polling">None</td>
                 <td data-label="Webhooks">VPS + HTTPS / tunnel</td>
               </tr>
               <tr>
                 <td><strong>Reply Delivery</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">0 tool calls (Stop Hook)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">0 tool calls (Stop Hook)</span></td>
                 <td data-label="Cron Polling">Extra MCP call / turn</td>
                 <td data-label="Webhooks">Extra relay hop</td>
               </tr>
               <tr>
                 <td><strong>Interactive UI</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">Zero-Server #hash Apps</span></td>
+                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">Zero-Server #hash Apps</span></td>
                 <td data-label="Cron Polling">Plain text walls</td>
                 <td data-label="Webhooks">Hosted web backend</td>
               </tr>
               <tr>
                 <td><strong>Voice &amp; Circles</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
+                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
                 <td data-label="Cron Polling"><span class="cell-val">Raw <code>.oga</code> failure</span></td>
                 <td data-label="Webhooks">External STT/TTS API</td>
               </tr>
@@ -1544,6 +1603,62 @@
               <li><code>telegram_send</code> <span>Proactive alerts, <code>ttsText</code> voice synthesis &amp; media</span></li>
               <li><code>telegram_ask</code> <span>Inline-button human-in-the-loop sign-offs</span></li>
               <li><code>telegram_routes</code> <span>List routes, bind sessions &amp; create Forum Topics</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Programmatic Zero-Dependency SDK -->
+      <section id="sdk" class="reveal-sec">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Extensible Programmatic SDK</div>
+          <h2>Build custom 0-token commands, bots &amp; Mini Apps on top</h2>
+          <p>
+            Import the zero-dependency ESM SDK with full TypeScript declarations (<code>src/sdk/index.d.ts</code>) to push Mini App views, synthesize Opus voice replies, or register custom local slash commands with built-in <code>isBlockedMediaPath()</code> security.
+          </p>
+        </div>
+
+        <div class="sdk-grid">
+          <div class="sdk-code-card">
+            <div class="sdk-code-bar">
+              <span>deploy-bot.mjs · ESM + TypeScript .d.ts</span>
+              <button type="button" class="btn btn-sm" id="copy-sdk-btn">Copy</button>
+            </div>
+            <pre class="sdk-pre" id="sdk-snippet"><span class="sdk-kw">import</span> { <span class="sdk-fn">createTelegramBridge</span> } <span class="sdk-kw">from</span> <span class="sdk-str">"telegram-bridge/sdk"</span>;
+
+<span class="sdk-kw">const</span> bridge = <span class="sdk-fn">createTelegramBridge</span>(); <span class="sdk-cm">// auto-discovers PLUGIN_DATA</span>
+
+<span class="sdk-cm">// 1. Send a zero-server interactive Mini App table (auto standalone .html if &gt;7.5 KB)</span>
+<span class="sdk-kw">await</span> bridge.<span class="sdk-fn">ui</span>({
+  kind: <span class="sdk-str">"table"</span>,
+  title: <span class="sdk-str">"Deploy Health"</span>,
+  data: { columns: [<span class="sdk-str">"Service"</span>, <span class="sdk-str">"Status"</span>], rows: [[<span class="sdk-str">"API"</span>, <span class="sdk-str">"Healthy"</span>], [<span class="sdk-str">"Worker"</span>, <span class="sdk-str">"Healthy"</span>]] }
+});
+
+<span class="sdk-cm">// 2. Speak back as a 48 kHz Ogg Opus waveform bubble</span>
+<span class="sdk-kw">await</span> bridge.<span class="sdk-fn">speak</span>({ text: <span class="sdk-str">"Release v2.5.0 is green with 20/20 tests passing."</span> });
+
+<span class="sdk-cm">// 3. Register a custom 0-token slash command (authorized admins only)</span>
+<span class="sdk-kw">const</span> off = bridge.<span class="sdk-fn">registerCommand</span>(<span class="sdk-str">"health"</span>, <span class="sdk-kw">async</span> ({ reply }) =&gt; {
+  <span class="sdk-kw">await</span> <span class="sdk-fn">reply</span>(<span class="sdk-str">"🟢 All services nominal (0 LLM tokens)"</span>);
+});</pre>
+          </div>
+
+          <div class="card">
+            <h3>Clean Modular Subpaths</h3>
+            <p>Zero runtime npm dependencies — import only the exact building block you need:</p>
+            <div class="export-chips">
+              <span class="export-chip">telegram-bridge/sdk</span>
+              <span class="export-chip">telegram-bridge/ui</span>
+              <span class="export-chip">telegram-bridge/formatter</span>
+              <span class="export-chip">telegram-bridge/tts</span>
+              <span class="export-chip">telegram-bridge/security</span>
+            </div>
+            <ul class="cmd-list" style="margin-top:18px">
+              <li><code>src/core/router/*</code> <span>Modular registry, menus, commands, callbacks &amp; dispatch</span></li>
+              <li><code>src/mcp/*</code> <span>Isolated snapshot, model tools &amp; app-only UI controller</span></li>
+              <li><code>src/ui/views/*</code> <span>Per-tab Dashboard views bundled into 1 HTML file</span></li>
+              <li><code>src/sdk/index.d.ts</code> <span>Full TypeScript types for all 33 SDK exports</span></li>
             </ul>
           </div>
         </div>
@@ -1596,9 +1711,20 @@
     <script>
       const prefersReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-      // 1. Copy install command
+      // 1. Copy install command & SDK snippet
       document.getElementById("copy-btn").addEventListener("click", async (e) => {
         const text = document.getElementById("install-cmd").textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          e.target.textContent = "Copied ✓";
+          setTimeout(() => (e.target.textContent = "Copy"), 1800);
+        } catch {
+          e.target.textContent = "Select & Copy";
+        }
+      });
+
+      document.getElementById("copy-sdk-btn")?.addEventListener("click", async (e) => {
+        const text = document.getElementById("sdk-snippet")?.textContent || "";
         try {
           await navigator.clipboard.writeText(text);
           e.target.textContent = "Copied ✓";

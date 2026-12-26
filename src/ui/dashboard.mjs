@@ -13,7 +13,7 @@ import { renderFeed } from "./views/feed.mjs";
 
 const ToggleAuxPaneResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
-const app = new App({ name: "Bridge for Telegram", version: "2.4.0" }, {});
+const app = new App({ name: "Bridge for Telegram", version: "2.5.0" }, {});
 
 let snapshot = null;
 let lastSnapshotSig = "";

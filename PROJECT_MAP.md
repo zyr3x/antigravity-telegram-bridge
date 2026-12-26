@@ -1,4 +1,4 @@
-# PROJECT_MAP.md — Bridge for Telegram (`v2.4.0`)
+# PROJECT_MAP.md — Bridge for Telegram (`v2.5.0`)
 
 Fast 1-read architecture, module index, ownership boundaries, and verification guide for `antigravity-telegram-bridge`.
 

@@ -31,12 +31,11 @@ jobs:
           cat << 'EOF' > /tmp/release_notes.md
           ## Highlights
 
-          - **Zero-Server Interactive Telegram Mini App Views (`telegram_ui`):** Render sortable/searchable tables (with CSV export), KPI bar charts, collapsible syntax-colored Git diffs, filterable card boards, and 1-tap return forms natively inside Telegram via compressed `#hash` fragments (`0` external servers).
-          - **Bidirectional Voice, Video Circles & Speech Synthesis (`sendVoice` + TTS):** Native `.ogg` Opus incoming voice & round `video_note` ingestion for multimodal AI listening, plus playable 48 kHz Opus waveform voice replies synthesized via **Gemini 3.8 Flash TTS** (`gemini-3.8-flash-tts`) or **Zero-Key Local OS Neural TTS + FFmpeg Opus**.
-          - **Granular Voice Controls (`/voice` & Dashboard):** Per-chat and global modes (`Auto: Voice → Voice`, `Off: Text Only`, `Always Speak`, `Voice Bubble Only`) and incoming voice toggle.
-          - **In-Place Paginated Control Menu (`/menu`, `/chats`, `/model`):** Browse up to 60 conversations and live `agy models` catalogs with `◀ Prev / Next ▶` and `⬅️ Back` navigation inside one message (`0` LLM tokens).
-          - **Zero-Token Smart Reply Cards:** Automatic single-message paginated reader (`◀ Prev · Next ▶` + `📥 Full .md`), plus auto-attached `✅ Proceed` / `✏️ Revise`, `Option A–D`, and `📊 Git Diff` buttons.
-          - **Multi-Chat, Forum Topics & Rich Media:** Map Supergroup Forum Topics `1:1` to isolated workspaces, coalesce multi-photo albums into one turn, and capture mobile screenshots/PDFs/locations into the Antigravity Side Panel Inbox.
+          - **Modular Architecture & Zero-Dependency Typed SDK (`telegram-bridge/sdk`):** Cleanly decomposed `src/core/router/*`, `src/mcp/*`, `src/core/security.mjs`, and `src/ui/views/*` submodules with a zero-dep ESM SDK (`createTelegramBridge()`), full TypeScript `.d.ts` declarations, subpath exports (`/sdk`, `/ui`, `/formatter`, `/tts`, `/security`), and a 0-token custom slash-command & update-middleware extension registry.
+          - **Flagship Optical Landing & Live 5-View Cockpit:** Rebuilt interactive website with bespoke optical glass hero backdrop, 60 FPS GPU-pausing ambient canvas, 3D showcase switcher, clickable Telegram voice/deck simulator, and fixed `view.html` `hashchange` + `postMessage` theme/height sync and form control sizing.
+          - **Zero-Server Interactive Telegram Mini App Views (`telegram_ui`):** Render sortable/searchable tables (with CSV export), KPI bar charts, collapsible syntax-colored Git diffs, filterable card boards, and 1-tap return forms natively inside Telegram via compressed `#hash` fragments (`0` external servers, auto standalone `.html` fallback).
+          - **Bidirectional Voice, Video Circles & Speech Synthesis (`sendVoice` + TTS):** Native `.ogg` Opus incoming voice & round `video_note` ingestion for multimodal AI listening, plus playable 48 kHz Opus waveform voice replies via **Gemini 3.8 Flash TTS** or **Zero-Key Local OS Neural TTS + FFmpeg Opus**, with per-chat `/voice` modes (`auto`, `off`, `always`, `only`).
+          - **In-Place Paginated Control Menu & Multi-Chat Routing (`/menu`, `/chats`, `/model`):** Browse up to 60 sessions and live `agy models` catalogs at `0` LLM tokens, map Supergroup Forum Topics `1:1` to isolated workspaces, coalesce photo albums into one turn, and capture mobile items into the Side Panel Inbox.
 
           ### Quick Install
           ```bash
