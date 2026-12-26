@@ -505,3 +505,66 @@ details summary {
   border-top: 1px solid var(--border-2);
   margin: 4px 0;
 }
+
+.mono,
+.feed-summary,
+.muted,
+.card-title {
+  overflow-wrap: anywhere;
+}
+
+/* Responsive polish for narrow Side Panels & mobile screens */
+@media (max-width: 520px) {
+  .topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .panel-inner {
+    padding: 12px 12px 24px;
+    gap: 12px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpi {
+    padding: 9px 10px;
+  }
+  .kpi-val {
+    font-size: 16px;
+  }
+  .route-grid {
+    grid-template-columns: 1fr;
+  }
+  .field {
+    min-width: 0;
+    width: 100%;
+  }
+  .tab {
+    padding: 10px 9px;
+    font-size: 12px;
+  }
+  .btn {
+    min-height: 34px;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .tab,
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  input[type="time"],
+  select {
+    min-height: 40px;
+    font-size: 15px;
+  }
+  textarea {
+    font-size: 15px;
+  }
+  .toggle-input {
+    width: 22px;
+    height: 22px;
+  }
+}

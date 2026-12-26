@@ -303,28 +303,28 @@ registerAppTool(
   server,
   "open_dashboard",
   {
-    title: "Telegram Bridge",
+    title: "Bridge for Telegram",
     description:
-      "Open the Telegram Bridge dashboard (setup wizard, 1-tap pairing, capture inbox, multi-chat/topic routes, event hooks, and live feed).",
-    inputSchema: {
+      "Open the Bridge for Telegram dashboard (setup wizard, 1-tap pairing, capture inbox, multi-chat/topic routes, event hooks, and live feed).",
+    inputSchema: z.object({
       tab: z
         .enum(["overview", "inbox", "routes", "events", "feed"])
         .optional()
         .describe("Optional initial dashboard tab."),
-    },
+    }),
     _meta: {
       ui: { resourceUri: DASHBOARD_URI },
       "com.google.antigravity/ui": {
         entrypoints: [
           {
             type: "aux_pane",
-            title: "Telegram Bridge",
+            title: "Bridge for Telegram",
             tabKey: "resourceUri",
             hideFloatingComposer: true,
           },
           {
             type: "global",
-            title: "Telegram Bridge",
+            title: "Bridge for Telegram",
           },
         ],
       },
@@ -356,7 +356,7 @@ registerAppTool(
     title: "Send Telegram Message",
     description:
       "Proactively push a message, alert, photo, or file to Telegram. Bound conversations auto-reply on turn end via hooks; use this for mid-task alerts, media attachments, or sending to specific channels/topics.",
-    inputSchema: {
+    inputSchema: z.object({
       text: z.string().optional().describe("Markdown or plain message text (auto-formatted & split safely)."),
       level: z.enum(["none", "info", "success", "warning", "critical"]).optional().default("info"),
       routeId: z.string().optional().describe("Target route ID from telegram_routes."),
@@ -377,7 +377,7 @@ registerAppTool(
       mediaPath: z.string().optional().describe("Absolute path to a photo or document to attach."),
       mediaType: z.enum(["photo", "document"]).optional().default("document"),
       silent: z.boolean().optional().describe("Disable notification sound."),
-    },
+    }),
     _meta: {
       ui: { resourceUri: CARD_URI },
     },
@@ -516,7 +516,7 @@ registerAppTool(
     title: "Ask Decision in Telegram",
     description:
       "Send a human-in-the-loop question with clickable inline buttons to Telegram. Optionally waits up to waitSeconds for the user's tap, or delivers asynchronously back to the conversation.",
-    inputSchema: {
+    inputSchema: z.object({
       question: z.string().describe("Concise question requiring human judgment or sign-off."),
       options: z
         .array(z.string())
@@ -532,7 +532,7 @@ registerAppTool(
         .optional()
         .default(0)
         .describe("0 = return immediately (async push back on tap); 1–120 = wait synchronously for button click."),
-    },
+    }),
     _meta: {
       ui: { resourceUri: CARD_URI },
     },
@@ -663,13 +663,13 @@ server.registerTool(
     title: "Manage Telegram Routes",
     description:
       "List configured Telegram multi-chat/forum topic routes, bind a conversation to a route, or create a new Telegram Forum Topic.",
-    inputSchema: {
+    inputSchema: z.object({
       action: z.enum(["list", "bind", "create_topic"]).default("list"),
       routeId: z.string().optional().describe("Route ID (for bind)."),
       conversationId: z.string().optional().describe("Conversation ID (defaults to current conversation)."),
       chatId: z.string().optional().describe("Forum supergroup chat ID (for create_topic)."),
       topicName: z.string().optional().describe("Name of the new Telegram Forum Topic."),
-    },
+    }),
   },
   async (args) => {
     const config = loadConfig(dataDir);
@@ -770,7 +770,7 @@ registerAppTool(
   {
     title: "Dashboard Action",
     description: "Internal UI controller for the Telegram Bridge MCP App dashboard.",
-    inputSchema: {
+    inputSchema: z.object({
       action: z.enum([
         "get_snapshot",
         "verify_and_save_token",
@@ -791,7 +791,7 @@ registerAppTool(
         "reset_bot",
       ]),
       payload: z.record(z.string(), z.unknown()).optional(),
-    },
+    }),
     _meta: {
       ui: { visibility: ["app"] },
     },

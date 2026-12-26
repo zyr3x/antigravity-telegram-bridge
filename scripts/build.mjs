@@ -20,11 +20,15 @@ async function bundleBrowserJs(entryFile) {
   return res.outputFiles[0].text;
 }
 
-function inlineSingleFileHtml(htmlFile, cssFile, jsCode) {
+function inlineSingleFileHtml(htmlFile, cssFile, jsCode, logoFile = null) {
   let html = fs.readFileSync(path.join(ROOT, htmlFile), "utf8");
   if (cssFile) {
     const css = fs.readFileSync(path.join(ROOT, cssFile), "utf8");
     html = html.replace("/* __INLINE_CSS__ */", () => css);
+  }
+  if (logoFile) {
+    const b64 = fs.readFileSync(path.join(ROOT, logoFile)).toString("base64");
+    html = html.replace("__INLINE_LOGO_URI__", () => `data:image/png;base64,${b64}`);
   }
   // Escape </script> inside JS string literals so inline script tag never closes early
   const safeJs = jsCode.replace(/<\/script>/gi, "<\\/script>");
@@ -57,7 +61,7 @@ async function main() {
     bundleBrowserJs("src/ui/status-card.mjs"),
   ]);
 
-  const dashboardHtml = inlineSingleFileHtml("src/ui/dashboard.html", "src/ui/dashboard.css", dashJs);
+  const dashboardHtml = inlineSingleFileHtml("src/ui/dashboard.html", "src/ui/dashboard.css", dashJs, "src/ui/logo-64.png");
   const statusCardHtml = inlineSingleFileHtml("src/ui/status-card.html", null, cardJs);
 
   const genModule =

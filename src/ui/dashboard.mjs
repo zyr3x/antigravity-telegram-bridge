@@ -3,12 +3,19 @@ import {
   applyDocumentTheme,
   applyHostStyleVariables,
 } from "@modelcontextprotocol/ext-apps";
+import { z } from "zod";
+
+const ToggleAuxPaneResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
 const app = new App({ name: "Telegram Bridge", version: "2.0.0" }, {});
 
 let snapshot = null;
+let lastSnapshotSig = "";
 let activeTab = "overview";
 let pairingPollTimer = null;
+let livePollTimer = null;
+let liveUpdatesEnabled = true;
+let pollInFlight = false;
 let hostCaps = {};
 
 // ---------------------------------------------------------------------------
@@ -62,18 +69,68 @@ function relTime(iso) {
 // Server action bridge
 // ---------------------------------------------------------------------------
 
-async function callAction(action, payload = {}) {
+function computeSnapshotSig(snap) {
+  if (!snap) return "";
+  return JSON.stringify({
+    configured: snap.configured,
+    daemon: snap.daemon?.status,
+    pollerAlive: snap.daemon?.pollerAlive,
+    pairing: snap.pairing?.code || null,
+    routes: snap.config?.routes,
+    eventsCfg: snap.config?.events,
+    enabled: snap.config?.enabled,
+    pollingPaused: snap.config?.pollingPaused,
+    admins: snap.config?.admins?.length,
+    inboxTop: snap.inbox?.[0]?.id || null,
+    inboxLen: snap.inbox?.length || 0,
+    evTop: snap.events?.[0]?.id || null,
+    stats: snap.stats,
+  });
+}
+
+function isUserEditing() {
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
+async function callAction(action, payload = {}, { silentIfUnchanged = false } = {}) {
   const res = await app.callServerTool({
     name: "ui_action",
     arguments: { action, payload },
   });
   const data = res?.structuredContent || {};
   if (data.snapshot) {
+    const nextSig = computeSnapshotSig(data.snapshot);
+    const changed = nextSig !== lastSnapshotSig;
     snapshot = data.snapshot;
+    lastSnapshotSig = nextSig;
     syncPairingPoller();
-    renderAll();
+    if (!silentIfUnchanged || changed) {
+      renderAll();
+    } else {
+      renderHeader();
+    }
   }
   return data;
+}
+
+function startLiveAutoRefresh() {
+  if (livePollTimer) return;
+  livePollTimer = setInterval(async () => {
+    if (!liveUpdatesEnabled || document.hidden || pollInFlight || isUserEditing()) return;
+    // Pairing poller already refreshes rapidly when pairing is active
+    if (pairingPollTimer) return;
+    pollInFlight = true;
+    try {
+      await callAction("get_snapshot", {}, { silentIfUnchanged: true });
+    } catch {
+      // ignore transient refresh error
+    } finally {
+      pollInFlight = false;
+    }
+  }, 4000);
 }
 
 async function openExternal(url) {
@@ -96,7 +153,7 @@ async function openLocalFile(localPath) {
         method: "com.google.antigravity/toggle-aux-pane",
         params: { tabType: "fileView", uri },
       },
-      { parse: (x) => x }
+      ToggleAuxPaneResultSchema
     );
     if (res?.isError) showToast(`Saved at ${localPath}`, "ok");
   } catch {
@@ -492,9 +549,11 @@ function renderOverview() {
   const routeSelect = el(
     "select",
     { id: "qs-route", "aria-label": "Target route" },
-    ...cfg.routes.map((r) =>
-      el("option", { value: r.id, text: `${r.label}${r.threadId ? ` (#${r.threadId})` : ""}` })
-    )
+    ...(cfg.routes.length > 0
+      ? cfg.routes.map((r) =>
+          el("option", { value: r.id, text: `${r.label}${r.threadId ? ` (#${r.threadId})` : ""}` })
+        )
+      : [el("option", { value: "", text: "Primary Admin" })])
   );
   const levelSelect = el(
     "select",
@@ -888,6 +947,32 @@ function renderRoutes() {
           el("div", { class: "field" }, el("label", { text: "Route Mode" }), modeSel),
           el("div", { class: "field" }, el("label", { text: "Linked Conversation" }), convSel),
           el("div", { class: "field" }, el("label", { text: "Model Tier" }), modelSel)
+        ),
+        el(
+          "div",
+          { class: "row-between" },
+          el(
+            "label",
+            { class: "row tiny", style: "cursor:pointer" },
+            el("input", {
+              type: "checkbox",
+              class: "toggle-input",
+              checked: r.autoReply !== false,
+              onChange: (e) => callAction("upsert_route", { ...r, autoReply: e.target.checked }),
+            }),
+            el("span", { text: "Auto-reply on turn completion (0 tokens)" })
+          ),
+          el(
+            "label",
+            { class: "row tiny", style: "cursor:pointer" },
+            el("input", {
+              type: "checkbox",
+              class: "toggle-input",
+              checked: r.liveProgress !== false,
+              onChange: (e) => callAction("upsert_route", { ...r, liveProgress: e.target.checked }),
+            }),
+            el("span", { text: "Live progress edits" })
+          )
         )
       )
     );
@@ -1243,6 +1328,12 @@ async function boot() {
   if (!snapshot) {
     await callAction("get_snapshot");
   }
+  startLiveAutoRefresh();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && liveUpdatesEnabled && !isUserEditing()) {
+      callAction("get_snapshot", {}, { silentIfUnchanged: true }).catch(() => {});
+    }
+  });
 }
 
 boot().catch((err) => {

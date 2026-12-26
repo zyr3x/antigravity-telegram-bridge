@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Telegram Bridge logo" width="96" height="96">
+  <img src="assets/logo.png" alt="Telegram Bridge logo" width="108" height="108">
 </p>
 
-<h1 align="center">Telegram Bridge</h1>
+<h1 align="center">Bridge for Telegram</h1>
 
 <p align="center">
   <strong>Event-driven Telegram hub for Antigravity — multi-chat &amp; Forum Topic routing, capture-to-prompt inbox, team alert channels, human-in-the-loop decision buttons, and zero idle tokens.</strong>
@@ -95,6 +95,6 @@ npm test           # Runs unit tests (formatter, store, pairing, routing, transc
 npm run validate   # Runs: agy plugin validate --strict .
 ```
 
-## License
+## License &amp; Trademarks
 
-[MIT](LICENSE)
+[MIT](LICENSE). Independent open-source project; not affiliated with, endorsed by, or sponsored by Telegram FZ-LLC or Google LLC. Telegram is a trademark of Telegram FZ-LLC.
