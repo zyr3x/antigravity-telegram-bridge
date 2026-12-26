@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { escapeHtml, splitMarkdownForTelegram } from "./core/formatter.mjs";
 import { resolveDataDir } from "./core/paths.mjs";
@@ -14,8 +15,15 @@ import {
   loadState,
   updateState,
 } from "./core/store.mjs";
-import { deleteMessage, editMessageText, sendMessage } from "./core/telegram-api.mjs";
+import {
+  deleteMessage,
+  editMessageText,
+  sendChatAction,
+  sendMedia,
+  sendMessage,
+} from "./core/telegram-api.mjs";
 import { extractLastAssistantTurn } from "./core/transcript.mjs";
+import { stripMarkdownForSpeech, synthesizeSpeech } from "./core/tts.mjs";
 
 const HOOK_TOKENS_SAVED = 2400;
 
@@ -315,6 +323,40 @@ async function handleStop(dataDir, payload) {
     }
   }
 
+  // Zero-token automatic voice reply when the user spoke via a Telegram voice/audio message
+  if (
+    !isError &&
+    rawMarkdown &&
+    session.lastInputWasVoice &&
+    !session.voiceSentInTurn &&
+    config.events.voiceReplyOnVoice !== false
+  ) {
+    const spoken = stripMarkdownForSpeech(rawMarkdown, 650);
+    if (spoken.length >= 4) {
+      await sendChatAction(config.botToken, {
+        chatId: target.chatId,
+        threadId: target.threadId,
+        action: "record_voice",
+      }).catch(() => {});
+      const synth = await synthesizeSpeech({ text: spoken, config }).catch(() => ({ ok: false }));
+      if (synth?.ok && synth.path) {
+        try {
+          const vRes = await sendMedia(config.botToken, synth.sendKind || "voice", {
+            chatId: target.chatId,
+            filePath: synth.path,
+            threadId: target.threadId,
+            disableNotification: silent,
+          });
+          if (vRes.ok && vRes.result?.message_id) {
+            sentIds.push(vRes.result.message_id);
+          }
+        } finally {
+          fs.rmSync(synth.path, { force: true });
+        }
+      }
+    }
+  }
+
   // Record message IDs -> conversationId for Reply-to-Route (and persist interactive deck if created)
   updateState(dataDir, (s) => {
     if (deck) {
@@ -326,6 +368,8 @@ async function handleStop(dataDir, payload) {
     const sess = s.sessions[convId] || { id: convId };
     sess.progressMessageId = null;
     sess.replyToMessageId = null;
+    sess.lastInputWasVoice = false;
+    sess.voiceSentInTurn = false;
     if (turn?.stepIndex != null) sess.lastRepliedStep = turn.stepIndex;
     s.sessions[convId] = sess;
     for (const mid of sentIds) {

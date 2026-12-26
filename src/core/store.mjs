@@ -28,6 +28,7 @@ export function createDefaultConfig() {
       errorAlerts: true,
       smartActionButtons: true,
       paginatedReplies: true,
+      voiceReplyOnVoice: true,
       notifyAllCompletions: false,
       notifyAllErrors: false,
       silentInfo: true,
@@ -38,6 +39,11 @@ export function createDefaultConfig() {
         start: "23:00",
         end: "08:00",
       },
+    },
+    tts: {
+      provider: "auto", // "auto" | "gemini" | "local"
+      voice: "auto",
+      geminiApiKey: "",
     },
     routes: [],
   };
@@ -89,6 +95,10 @@ function deepMergeConfig(raw) {
         ...def.events.quietHours,
         ...(raw.events?.quietHours || {}),
       },
+    },
+    tts: {
+      ...def.tts,
+      ...(raw.tts || {}),
     },
     admins: Array.isArray(raw.admins) ? raw.admins : [],
     routes: Array.isArray(raw.routes) ? raw.routes : [],
@@ -269,11 +279,20 @@ export function maskToken(token) {
 }
 
 export function sanitizeConfigForUi(config) {
+  const envGemini = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  const storedGemini = String(config.tts?.geminiApiKey || "").trim();
   return {
     ...config,
     botToken: undefined,
     hasToken: Boolean(config.botToken),
     botTokenMasked: maskToken(config.botToken),
+    tts: {
+      provider: config.tts?.provider || "auto",
+      voice: config.tts?.voice || "auto",
+      hasGeminiKey: Boolean(storedGemini || envGemini),
+      geminiKeySource: storedGemini ? "stored" : envGemini ? "env" : "none",
+      geminiKeyMasked: storedGemini ? maskToken(storedGemini) : envGemini ? "env:GEMINI_API_KEY" : "",
+    },
   };
 }
 

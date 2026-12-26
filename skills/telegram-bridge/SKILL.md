@@ -35,8 +35,10 @@ from the **Plugins** sidebar or side panel).
      `diff`, `cards`, or `form`) directly inside Telegram via a zero-server
      Mini App / WebView (compressed inside URL `#hash`, with automatic offline
      `.html` fallback for large payloads).
-   - `telegram_send` — send proactive alerts, mid-task progress updates,
-     photos/documents (`mediaPath`), or target a specific alert channel/topic.
+   - `telegram_send` — send proactive alerts, synthesized playable Telegram voice
+     messages (`ttsText` + optional `ttsVoice` / `ttsStyle` via Gemini 3.8 Flash
+     TTS or zero-key local neural Opus TTS), or attach voice/audio/video/photo/file
+     (`mediaPath` + `mediaType`: `"voice" | "audio" | "video" | "photo" | "document"`).
    - `telegram_ask` — send a human-in-the-loop question with 2–6 inline buttons
      (optionally blocking up to `waitSeconds` or forwarding asynchronously).
    - `telegram_routes` — list routes, bind the current conversation to a route,
@@ -63,6 +65,15 @@ from the **Plugins** sidebar or side panel).
   `notifications_only` (1-way team/CI alert channel).
 - **Human-in-the-loop approvals**:
   Call `telegram_ask` with concise `question` and 2–6 short `options`.
+- **Voice & audio messages (incoming & outgoing TTS)**:
+  - Incoming Telegram voice/audio messages are saved as `.ogg` / `.mp3` so you
+    can listen to them directly with `read_file` (`AudioOptions`) at 0 setup.
+  - To reply with a synthesized playable Telegram voice waveform bubble, call
+    `telegram_send` with `ttsText` (clean verbatim spoken text, no Markdown) and
+    optional `ttsVoice` (`"Kore"`, `"Charon"`, `"Puck"`, `"Algenib"`, `"Milena"`,
+    `"Samantha"`, or custom `"voice_..."`) or attach a generated audio/video file
+    with `mediaPath` + `mediaType` (`"voice"` auto-transcodes WAV/MP3/AIFF/M4A
+    to 48 kHz Ogg Opus via `ffmpeg`, or use `"audio"` / `"video"` / `"document"`).
 - **Proactive alerts & files**:
   Call `telegram_send` with `level` (`info`, `success`, `warning`, `critical`)
   and optional `mediaPath` + `mediaType` (`photo` or `document`). Markdown is

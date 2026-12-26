@@ -227,19 +227,52 @@ export async function createForumTopic(token, { chatId, name, iconColor = null }
   return telegramRequest(token, "createForumTopic", payload);
 }
 
+const MEDIA_ENDPOINTS = {
+  photo: { method: "sendPhoto", field: "photo", mime: "image/png" },
+  voice: { method: "sendVoice", field: "voice", mime: "audio/ogg" },
+  audio: { method: "sendAudio", field: "audio", mime: "audio/mpeg" },
+  video: { method: "sendVideo", field: "video", mime: "video/mp4" },
+  document: { method: "sendDocument", field: "document", mime: "application/octet-stream" },
+};
+
+function inferUploadMime(fileName, fallback) {
+  const ext = path.extname(fileName || "").toLowerCase();
+  const map = {
+    ".ogg": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".wav": "audio/wav",
+    ".aiff": "audio/aiff",
+    ".flac": "audio/flac",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+  };
+  return map[ext] || fallback;
+}
+
 export async function sendMedia(
   token,
   kind,
-  { chatId, filePath, caption = "", threadId = null, disableNotification = false, parseMode = "HTML" }
+  { chatId, filePath, caption = "", threadId = null, disableNotification = false, parseMode = "HTML", title = "" }
 ) {
   if (!fs.existsSync(filePath)) {
     return { ok: false, error: `File not found: ${filePath}` };
   }
+  const spec = MEDIA_ENDPOINTS[kind] || MEDIA_ENDPOINTS.document;
   const bytes = fs.readFileSync(filePath);
   const fileName = path.basename(filePath);
+  const mime = inferUploadMime(fileName, spec.mime);
   const form = new FormData();
   form.append("chat_id", String(chatId));
-  form.append(kind === "photo" ? "photo" : "document", new Blob([bytes]), fileName);
+  form.append(spec.field, new Blob([bytes], { type: mime }), fileName);
+  if (kind === "audio" && title) {
+    form.append("title", String(title).slice(0, 120));
+  }
   if (caption) {
     form.append("caption", caption.slice(0, 1024));
     if (parseMode && parseMode.toLowerCase() !== "none") {
@@ -252,8 +285,7 @@ export async function sendMedia(
   if (disableNotification) {
     form.append("disable_notification", "true");
   }
-  const method = kind === "photo" ? "sendPhoto" : "sendDocument";
-  return telegramRequest(token, method, form, { timeoutMs: 60_000, isFormData: true });
+  return telegramRequest(token, spec.method, form, { timeoutMs: 90_000, isFormData: true });
 }
 
 export function extractAttachmentInfo(msg) {
@@ -271,7 +303,13 @@ export function extractAttachmentInfo(msg) {
     };
   }
   if (msg.voice) {
-    return { fileId: msg.voice.file_id, fileType: "voice", fileName: null, fileSize: msg.voice.file_size || 0 };
+    return {
+      fileId: msg.voice.file_id,
+      fileType: "voice",
+      fileName: null,
+      fileSize: msg.voice.file_size || 0,
+      duration: msg.voice.duration || 0,
+    };
   }
   if (msg.audio) {
     return {
@@ -279,6 +317,7 @@ export function extractAttachmentInfo(msg) {
       fileType: "audio",
       fileName: msg.audio.file_name || msg.audio.title || null,
       fileSize: msg.audio.file_size || 0,
+      duration: msg.audio.duration || 0,
     };
   }
   if (msg.video) {
@@ -287,6 +326,7 @@ export function extractAttachmentInfo(msg) {
       fileType: "video",
       fileName: msg.video.file_name || null,
       fileSize: msg.video.file_size || 0,
+      duration: msg.video.duration || 0,
     };
   }
   if (msg.video_note) {
@@ -295,6 +335,7 @@ export function extractAttachmentInfo(msg) {
       fileType: "video_note",
       fileName: null,
       fileSize: msg.video_note.file_size || 0,
+      duration: msg.video_note.duration || 0,
     };
   }
   return null;
@@ -314,9 +355,17 @@ export async function downloadAttachment(token, msg, uploadsDir, maxSizeMb = 20)
   }
 
   const serverPath = fileMeta.result.file_path;
-  const rawName = info.fileName
-    ? path.basename(info.fileName)
-    : `${info.fileType}_${info.fileId.slice(0, 14)}${path.extname(serverPath) || ".bin"}`;
+  // Normalize Telegram's `.oga` (Ogg Opus) -> `.ogg` and `.mpga` -> `.mp3`
+  // so Antigravity's multimodal `read_file` audio player natively recognizes voice/audio files.
+  let ext = path.extname(info.fileName || serverPath || "").toLowerCase();
+  if (ext === ".oga") ext = ".ogg";
+  else if (ext === ".mpga") ext = ".mp3";
+  else if (!ext) ext = info.fileType === "voice" ? ".ogg" : info.fileType === "video_note" ? ".mp4" : ".bin";
+
+  const stemRaw = info.fileName
+    ? path.basename(info.fileName, path.extname(info.fileName))
+    : `${info.fileType}_${info.fileId.slice(0, 14)}`;
+  const rawName = `${stemRaw}${ext}`;
   const safeName =
     rawName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "") ||
     `${info.fileType}_${Date.now()}.bin`;

@@ -116,7 +116,7 @@ export function cleanAgentApiError(raw) {
     .trim();
 }
 
-async function runAgentApi(subArgs) {
+async function runAgentApi(subArgs, { stripProjectEnv = false } = {}) {
   const inv = resolveAgentApiInvocation();
   if (!inv) {
     return {
@@ -124,10 +124,14 @@ async function runAgentApi(subArgs) {
       error: "agentapi binary not found — sidecar must run inside Antigravity App to push messages into conversations.",
     };
   }
+  const env = { ...process.env };
+  if (stripProjectEnv) {
+    delete env.ANTIGRAVITY_PROJECT_ID;
+  }
   try {
     const { stdout, stderr } = await execFileAsync(inv.file, [...inv.prefixArgs, ...subArgs], {
       timeout: 20_000,
-      env: process.env,
+      env,
     });
     const outTrim = String(stdout || "").trim();
     if (outTrim.startsWith("{")) {
@@ -204,7 +208,11 @@ export async function createAntigravityConversation({ prompt, title = "", model 
     if (title) args.push(`--title=${String(title).replace(/[\r\n]/g, " ").slice(0, 100)}`);
     args.push("--", String(prompt));
 
-    const res = await runAgentApi(args);
+    let res = await runAgentApi(args);
+    // If sidecar's startup ANTIGRAVITY_PROJECT_ID was deleted by the user, retry without stale projectId
+    if (!res.ok && /project .*not[_ ]found/i.test(String(res.error || ""))) {
+      res = await runAgentApi(args, { stripProjectEnv: true });
+    }
     if (res.ok) {
       const jsonId =
         res.data?.response?.newConversation?.conversationId ||
@@ -224,18 +232,22 @@ export async function createAntigravityConversation({ prompt, title = "", model 
     }
   }
 
-  // 2. Fallback: ConversationService HTTP API
+  // 2. Fallback: ConversationService HTTP API (only pass explicit projectId so a deleted sidecar project never 404s)
   const reqBody = {
     tags: ["telegram-bridge"],
     prompt: [{ text: prompt }],
   };
   if (title) reqBody.title = title;
   if (model && model !== "inherit") reqBody.model = model;
-  if (projectId || process.env.ANTIGRAVITY_PROJECT_ID) {
-    reqBody.projectId = projectId || process.env.ANTIGRAVITY_PROJECT_ID;
+  if (projectId) {
+    reqBody.projectId = projectId;
   }
 
-  const res = await callConversationService("CreateConversation", reqBody);
+  let res = await callConversationService("CreateConversation", reqBody);
+  if (!res.ok && reqBody.projectId && /project .*not[_ ]found|HTTP 404/i.test(String(res.error || ""))) {
+    delete reqBody.projectId;
+    res = await callConversationService("CreateConversation", reqBody);
+  }
   if (!res.ok) return res;
   return {
     ok: true,

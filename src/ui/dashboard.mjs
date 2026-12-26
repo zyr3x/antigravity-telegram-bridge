@@ -1165,6 +1165,12 @@ function renderEventsConfig() {
         (v) => savePatch({ events: { paginatedReplies: v } })
       ),
       makeToggle(
+        "Auto-reply with synthesized voice on incoming voice messages",
+        "When you speak via a Telegram Voice Message, also delivers a playable Ogg Opus voice bubble (0 extra LLM tokens).",
+        ev.voiceReplyOnVoice !== false,
+        (v) => savePatch({ events: { voiceReplyOnVoice: v } })
+      ),
+      makeToggle(
         "Live tool progress indicator (PreToolUse hook)",
         "Edits a single status message in place while the agent runs commands or edits files.",
         ev.liveProgress,
@@ -1237,6 +1243,83 @@ function renderEventsConfig() {
       ),
       el("hr", { class: "divider" }),
       el("div", { class: "field" }, el("label", { for: "def-model", text: "Default Model for New Telegram Sessions" }), defModel)
+    )
+  );
+
+  // Voice & Speech Synthesis (Gemini 3.8 Flash TTS / Zero-Key Local OS Opus)
+  const ttsCfg = cfg.tts || {};
+  const ttsProvider = el(
+    "select",
+    {
+      id: "tts-provider",
+      onChange: (e) => savePatch({ tts: { provider: e.target.value } }),
+    },
+    el("option", { value: "auto", text: "Auto (Gemini 3.8 TTS if key set, else Local OS Opus)", selected: (ttsCfg.provider || "auto") === "auto" }),
+    el("option", { value: "gemini", text: "Gemini 3.8 Flash TTS (Studio Neural Voices)", selected: ttsCfg.provider === "gemini" }),
+    el("option", { value: "local", text: "Local OS Neural TTS + FFmpeg Opus (0 API Keys)", selected: ttsCfg.provider === "local" })
+  );
+
+  const voicePresets = [
+    { value: "auto", label: "Auto (Language-matched / Kore)" },
+    { value: "Kore", label: "Kore (Gemini Studio — Firm)" },
+    { value: "Charon", label: "Charon (Gemini Studio — Informative)" },
+    { value: "Puck", label: "Puck (Gemini Studio — Upbeat)" },
+    { value: "Algenib", label: "Algenib (Gemini Studio — Gravelly)" },
+    { value: "Sulafat", label: "Sulafat (Gemini Studio — Warm)" },
+    { value: "Milena", label: "Milena (macOS — Russian)" },
+    { value: "Samantha", label: "Samantha (macOS — English)" },
+  ];
+  const ttsVoiceSel = el(
+    "select",
+    {
+      id: "tts-voice",
+      onChange: (e) => savePatch({ tts: { voice: e.target.value } }),
+    },
+    ...voicePresets.map((v) =>
+      el("option", { value: v.value, text: v.label, selected: (ttsCfg.voice || "auto") === v.value })
+    )
+  );
+
+  const geminiKeyInp = el("input", {
+    type: "password",
+    id: "tts-gemini-key",
+    placeholder: ttsCfg.hasGeminiKey ? `Active (${ttsCfg.geminiKeyMasked}) — paste new key to replace` : "Optional AIza... key for Gemini 3.8 Flash TTS",
+  });
+
+  container.appendChild(
+    el(
+      "div",
+      { class: "card" },
+      el("div", { class: "card-title", text: "Voice & Speech Synthesis (TTS)" }),
+      el(
+        "div",
+        { class: "row-end" },
+        el("div", { class: "field", style: "flex:1" }, el("label", { for: "tts-provider", text: "Speech Engine" }), ttsProvider),
+        el("div", { class: "field", style: "flex:1" }, el("label", { for: "tts-voice", text: "Voice Preset" }), ttsVoiceSel)
+      ),
+      el(
+        "div",
+        { class: "row-end" },
+        el("div", { class: "field", style: "flex:1" }, el("label", { for: "tts-gemini-key", text: "Optional Gemini API Key (gemini-3.8-flash-tts)" }), geminiKeyInp),
+        el("button", {
+          type: "button",
+          class: "btn",
+          text: "Save Key",
+          onClick: () => {
+            const val = geminiKeyInp.value.trim();
+            if (!val) return showToast("Paste a Gemini API key first", "err");
+            savePatch({ tts: { geminiApiKey: val } });
+            geminiKeyInp.value = "";
+          },
+        }),
+        ttsCfg.geminiKeySource === "stored" &&
+          el("button", {
+            type: "button",
+            class: "btn btn-ghost",
+            text: "Clear",
+            onClick: () => savePatch({ tts: { clearGeminiKey: true } }),
+          })
+      )
     )
   );
 }

@@ -1,6 +1,6 @@
 {
   "name": "telegram-bridge",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Event-driven Telegram Bridge plugin for Antigravity — zero idle tokens, interactive MCP App dashboard, multi-chat & forum topics, 1-tap pairing.",

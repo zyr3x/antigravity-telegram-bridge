@@ -56,10 +56,12 @@ import {
   getMe,
   getUpdates,
   sendBufferDocument,
+  sendChatAction,
   sendMedia,
   sendMessage,
   setMyCommands,
 } from "./core/telegram-api.mjs";
+import { ensureVoiceOggOpus, synthesizeSpeech } from "./core/tts.mjs";
 import { DASHBOARD_HTML, STATUS_CARD_HTML, VIEWER_HTML } from "./ui/generated-html.mjs";
 
 const DASHBOARD_URI = "ui://telegram-bridge/dashboard.html";
@@ -183,7 +185,7 @@ async function buildSnapshot() {
       : null;
 
   return {
-    version: "2.1.2",
+    version: "2.2.0",
     configured: isConfigured(config),
     availableModels:
       state.availableModels && state.availableModels.length > 1
@@ -311,7 +313,7 @@ function resolveTargetRoute(config, { routeId, chatId, threadId }) {
 
 const server = new McpServer({
   name: "telegram-bridge",
-  version: "2.1.2",
+  version: "2.2.0",
 });
 
 // ---------------------------------------------------------------------------
@@ -430,9 +432,23 @@ registerAppTool(
   {
     title: "Send Telegram Message",
     description:
-      "Proactively push a message, alert, photo, or file to Telegram. Bound conversations auto-reply on turn end via hooks; use this for mid-task alerts, media attachments, or sending to specific channels/topics.",
+      "Proactively push a message, synthesized voice reply (TTS), audio/video/photo/document file, or alert to Telegram. Bound conversations auto-reply on turn end via hooks; use this for voice synthesis, media files, mid-task alerts, or specific channels/topics.",
     inputSchema: z.object({
-      text: z.string().optional().describe("Markdown or plain message text (auto-formatted & split safely)."),
+      text: z.string().optional().describe("Markdown or plain message/caption text (auto-formatted & split safely)."),
+      ttsText: z
+        .string()
+        .optional()
+        .describe(
+          "Verbatim spoken transcript to synthesize into a playable Telegram voice bubble (.ogg Opus via Gemini 3.8 Flash TTS or local neural TTS)."
+        ),
+      ttsVoice: z
+        .string()
+        .optional()
+        .describe("Optional TTS voice (e.g. 'Kore', 'Charon', 'Puck', 'Algenib', 'Milena', 'Samantha', or 'voice_...')."),
+      ttsStyle: z
+        .string()
+        .optional()
+        .describe("Optional Gemini 3.8 TTS delivery style cue (e.g. 'warm and concise')."),
       level: z.enum(["none", "info", "success", "warning", "critical"]).optional().default("info"),
       routeId: z.string().optional().describe("Target route ID from telegram_routes."),
       chatId: z.string().optional().describe("Explicit Telegram chat ID override."),
@@ -449,8 +465,11 @@ registerAppTool(
         )
         .optional()
         .describe("Optional inline keyboard rows."),
-      mediaPath: z.string().optional().describe("Absolute path to a photo or document to attach."),
-      mediaType: z.enum(["photo", "document"]).optional().default("document"),
+      mediaPath: z
+        .string()
+        .optional()
+        .describe("Absolute path to a voice (.ogg/.wav/.mp3), audio, video, photo, or document file to send."),
+      mediaType: z.enum(["photo", "document", "voice", "audio", "video"]).optional().default("document"),
       silent: z.boolean().optional().describe("Disable notification sound."),
     }),
     _meta: {
@@ -487,8 +506,47 @@ registerAppTool(
 
     let sentIds = [];
     let error = null;
+    let sentVoiceOrAudio = false;
+    let ttsEngineUsed = null;
 
-    if (args.mediaPath) {
+    if (args.ttsText) {
+      await sendChatAction(config.botToken, {
+        chatId: target.chatId,
+        threadId: target.threadId,
+        action: "record_voice",
+      }).catch(() => {});
+
+      const synth = await synthesizeSpeech({
+        text: args.ttsText,
+        voice: args.ttsVoice || config.tts?.voice || "auto",
+        style: args.ttsStyle || "",
+        config,
+      });
+
+      if (!synth.ok || !synth.path) {
+        error = synth.error || "Speech synthesis failed";
+      } else {
+        ttsEngineUsed = synth.engine || "tts";
+        try {
+          const caption = args.text ? formatWithLevel(args.text, level) : "";
+          const res = await sendMedia(config.botToken, synth.sendKind || "voice", {
+            chatId: target.chatId,
+            filePath: synth.path,
+            caption,
+            threadId: target.threadId,
+            disableNotification: silent,
+          });
+          if (res.ok && res.result?.message_id) {
+            sentIds.push(res.result.message_id);
+            sentVoiceOrAudio = true;
+          } else {
+            error = res.error || "Voice upload failed";
+          }
+        } finally {
+          fs.rmSync(synth.path, { force: true });
+        }
+      }
+    } else if (args.mediaPath) {
       const blockedReason = isBlockedMediaPath(args.mediaPath, dataDir);
       if (blockedReason) {
         return {
@@ -498,17 +556,37 @@ registerAppTool(
         };
       }
       const caption = args.text ? formatWithLevel(args.text, level) : "";
-      const res = await sendMedia(config.botToken, args.mediaType || "document", {
-        chatId: target.chatId,
-        filePath: args.mediaPath,
-        caption,
-        threadId: target.threadId,
-        disableNotification: silent,
-      });
-      if (res.ok && res.result?.message_id) {
-        sentIds.push(res.result.message_id);
-      } else {
-        error = res.error || "Media upload failed";
+      const requestedKind = args.mediaType || "document";
+      let uploadPath = args.mediaPath;
+      let uploadKind = requestedKind;
+      let tempOgg = null;
+
+      // Auto-transcode WAV/MP3/AIFF/M4A to 48 kHz Ogg Opus when sending as Telegram Voice bubble
+      if (requestedKind === "voice" && fs.existsSync(args.mediaPath)) {
+        const conv = await ensureVoiceOggOpus(args.mediaPath);
+        uploadPath = conv.path;
+        uploadKind = conv.sendKind;
+        if (conv.isTemp) tempOgg = conv.path;
+      }
+
+      try {
+        const res = await sendMedia(config.botToken, uploadKind, {
+          chatId: target.chatId,
+          filePath: uploadPath,
+          caption,
+          threadId: target.threadId,
+          disableNotification: silent,
+        });
+        if (res.ok && res.result?.message_id) {
+          sentIds.push(res.result.message_id);
+          if (uploadKind === "voice" || uploadKind === "audio") {
+            sentVoiceOrAudio = true;
+          }
+        } else {
+          error = res.error || "Media upload failed";
+        }
+      } finally {
+        if (tempOgg) fs.rmSync(tempOgg, { force: true });
       }
     } else if (args.text) {
       const chunks = splitMarkdownForTelegram(formatWithLevel(args.text, level));
@@ -531,7 +609,7 @@ registerAppTool(
     } else {
       return {
         isError: true,
-        content: [{ type: "text", text: "Provide either text or mediaPath." }],
+        content: [{ type: "text", text: "Provide text, ttsText, or mediaPath." }],
       };
     }
 
@@ -540,6 +618,9 @@ registerAppTool(
       updateState(dataDir, (s) => {
         s.stats.messagesOut += sentIds.length;
         if (convId) {
+          if (sentVoiceOrAudio && s.sessions[convId]) {
+            s.sessions[convId].voiceSentInTurn = true;
+          }
           for (const mid of sentIds) {
             s.messageMap[`${target.chatId}:${mid}`] = {
               conversationId: convId,
@@ -551,25 +632,31 @@ registerAppTool(
         }
         return s;
       });
+      const previewSummary =
+        args.text || (args.ttsText ? `[Voice ${ttsEngineUsed}] ${args.ttsText}` : path.basename(args.mediaPath || ""));
       appendEvent(dataDir, {
-        kind: args.mediaPath ? "media_sent" : "message_sent",
+        kind: args.ttsText ? "voice_tts_sent" : args.mediaPath ? "media_sent" : "message_sent",
         direction: "out",
         chatId: target.chatId,
         threadId: target.threadId,
         routeId: target.routeId,
         conversationId: convId,
-        summary: (args.text || path.basename(args.mediaPath || "")).slice(0, 120),
+        summary: previewSummary.slice(0, 120),
       });
     }
 
     const ok = sentIds.length > 0 && !error;
+    const outPreview = (
+      args.text ||
+      (args.ttsText ? `🎤 [${ttsEngineUsed}] ${args.ttsText}` : path.basename(args.mediaPath || ""))
+    ).slice(0, 280);
     return {
       isError: !ok,
       content: [
         {
           type: "text",
           text: ok
-            ? `Sent to ${target.label} (message_id: ${sentIds.join(",")}).`
+            ? `Sent to ${target.label}${ttsEngineUsed ? ` via ${ttsEngineUsed}` : ""} (message_id: ${sentIds.join(",")}).`
             : `Telegram send failed: ${error}`,
         },
       ],
@@ -581,7 +668,7 @@ registerAppTool(
         chatId: target.chatId,
         threadId: target.threadId,
         messageIds: sentIds,
-        preview: (args.text || path.basename(args.mediaPath || "")).slice(0, 280),
+        preview: outPreview,
         error,
       },
     };
@@ -1326,6 +1413,22 @@ registerAppTool(
               ...(ev.quietHours || {}),
             },
           };
+          if (payload.tts && typeof payload.tts === "object") {
+            const nextTts = { ...(c.tts || {}) };
+            if (["auto", "gemini", "local"].includes(payload.tts.provider)) {
+              nextTts.provider = payload.tts.provider;
+            }
+            if (typeof payload.tts.voice === "string") {
+              nextTts.voice = payload.tts.voice.trim() || "auto";
+            }
+            if (typeof payload.tts.geminiApiKey === "string" && payload.tts.geminiApiKey.trim()) {
+              nextTts.geminiApiKey = payload.tts.geminiApiKey.trim();
+            }
+            if (payload.tts.clearGeminiKey === true) {
+              nextTts.geminiApiKey = "";
+            }
+            c.tts = nextTts;
+          }
           return c;
         });
         appendEvent(dataDir, {

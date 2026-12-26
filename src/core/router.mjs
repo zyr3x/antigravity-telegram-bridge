@@ -1062,6 +1062,8 @@ async function dispatchPromptToAgent(dataDir, config, route, msg, promptText, op
         progressThreadId: threadId,
         lastProgressAt: Date.now(),
         replyToMessageId: msg?.message_id || null,
+        lastInputWasVoice: Boolean(opts.isVoiceInput),
+        voiceSentInTurn: false,
       };
       if (progressMsgId) {
         s.messageMap[`${chatId}:${progressMsgId}`] = {
@@ -1223,14 +1225,28 @@ export async function processTelegramUpdate(dataDir, update) {
   );
 
   let prompt = text;
+  const isVoiceOrAudio =
+    attachment?.fileType === "voice" ||
+    attachment?.fileType === "audio" ||
+    attachment?.fileType === "video_note";
   if (attachment?.localPath) {
-    const note = `[Attached ${attachment.fileType} saved at: ${attachment.localPath}]`;
-    prompt = prompt ? `${prompt}\n\n${note}` : `Please inspect this ${attachment.fileType}: ${attachment.localPath}`;
+    const durTag = attachment.duration ? ` (${attachment.duration}s)` : "";
+    const note = isVoiceOrAudio
+      ? `[Telegram ${attachment.fileType}${durTag} saved at: ${attachment.localPath} — listen to this audio file using read_file to hear the user's spoken request and answer it. You may also send a spoken voice reply with telegram_send(ttsText: "...") or mediaType: "voice".]`
+      : `[Attached ${attachment.fileType} saved at: ${attachment.localPath}]`;
+    prompt = prompt ? `${prompt}\n\n${note}` : note;
   } else if (attachment?.skipped) {
     await sendMessage(config.botToken, {
       chatId: msg.chat.id,
       threadId: msg.message_thread_id,
       text: `⚠️ Attachment skipped (${escapeHtml(attachment.reason)}).`,
+    });
+    if (!prompt) return { handled: true };
+  } else if (attachment?.error) {
+    await sendMessage(config.botToken, {
+      chatId: msg.chat.id,
+      threadId: msg.message_thread_id,
+      text: `⚠️ Could not download ${escapeHtml(attachment.fileType || "attachment")}: <code>${escapeHtml(attachment.error)}</code>`,
     });
     if (!prompt) return { handled: true };
   }
@@ -1297,5 +1313,7 @@ export async function processTelegramUpdate(dataDir, update) {
   }
 
   // 7. Dispatch to Antigravity conversation (0 polling tokens!)
-  return dispatchPromptToAgent(dataDir, loadConfig(dataDir), effectiveRoute, msg, prompt);
+  return dispatchPromptToAgent(dataDir, loadConfig(dataDir), effectiveRoute, msg, prompt, {
+    isVoiceInput: attachment?.fileType === "voice" || attachment?.fileType === "audio",
+  });
 }

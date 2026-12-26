@@ -30,13 +30,15 @@ import {
 } from "../src/core/store.mjs";
 import { extractLastAssistantTurn } from "../src/core/transcript.mjs";
 import { processTelegramUpdate } from "../src/core/router.mjs";
-import { redactToken } from "../src/core/telegram-api.mjs";
+import { downloadAttachment, redactToken, sendMedia } from "../src/core/telegram-api.mjs";
 import {
   cleanAgentApiError,
+  createAntigravityConversation,
   parseAgyModelsOutput,
   resolveAgentApiInvocation,
   sendToAntigravityConversation,
 } from "../src/core/agentapi.mjs";
+import { stripMarkdownForSpeech, synthesizeSpeech } from "../src/core/tts.mjs";
 import {
   analyzeAssistantReply,
   buildDeckKeyboard,
@@ -584,6 +586,119 @@ console.log(JSON.stringify({ response: { sendMessage: { recipientId: args[args.l
   } finally {
     if (origExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
     else process.env.ANTIGRAVITY_AGENTAPI_EXE = origExe;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("voice & tts: normalizes Telegram .oga voice to .ogg, recovers from stale projectId, and synthesizes/sends voice", async () => {
+  // 1. stripMarkdownForSpeech removes code refs, URLs, and template markers
+  const spoken = stripMarkdownForSpeech(
+    "## 📍 ANSWER\n- **Голос работает:** входящие `.oga` сохраняются как `.ogg`.\n- **Ref:** [tts.mjs#L1-L50](file:///tmp/tts.mjs#L1-L50)\n- **Docs:** [SKILL.md#L1-L10](file:///tmp/SKILL.md)"
+  );
+  assert.match(spoken, /^Голос работает: входящие \.oga сохраняются как \.ogg\./);
+  assert.doesNotMatch(spoken, /file:\/\/|tts\.mjs#L1|SKILL\.md/);
+
+  const dir = makeTmpDir();
+  const origFetch = globalThis.fetch;
+  const origExe = process.env.ANTIGRAVITY_AGENTAPI_EXE;
+  const origProj = process.env.ANTIGRAVITY_PROJECT_ID;
+
+  try {
+    // 2. Stale/deleted ANTIGRAVITY_PROJECT_ID auto-recovery in createAntigravityConversation
+    const fakeLs = path.join(dir, "language_server");
+    fs.writeFileSync(
+      fakeLs,
+      `#!/usr/bin/env node
+if (process.env.ANTIGRAVITY_PROJECT_ID === "deleted-proj-404") {
+  console.log(JSON.stringify({ response: {}, error: 'not_found: project "deleted-proj-404" not found' }));
+  process.exit(0);
+}
+console.log(JSON.stringify({ response: { newConversation: { conversationId: "99999999-8888-7777-6666-555555555555" } } }));
+`,
+      { mode: 0o755 }
+    );
+    process.env.ANTIGRAVITY_AGENTAPI_EXE = fakeLs;
+    process.env.ANTIGRAVITY_PROJECT_ID = "deleted-proj-404";
+
+    const created = await createAntigravityConversation({ prompt: "voice test" });
+    assert.equal(created.ok, true);
+    assert.equal(created.conversationId, "99999999-8888-7777-6666-555555555555");
+
+    // 3. Telegram .oga voice download normalizes to .ogg + sendMedia("voice") hits sendVoice + Gemini 3.8 TTS REST decoding
+    const calledMethods = [];
+    // Minimal valid 44-byte RIFF PCM WAV header + 160 zero samples so ffmpeg (if present) can transcode cleanly
+    const wavHeader = Buffer.alloc(44 + 320);
+    wavHeader.write("RIFF", 0);
+    wavHeader.writeUInt32LE(36 + 320, 4);
+    wavHeader.write("WAVEfmt ", 8);
+    wavHeader.writeUInt32LE(16, 16);
+    wavHeader.writeUInt16LE(1, 20); // PCM
+    wavHeader.writeUInt16LE(1, 22); // mono
+    wavHeader.writeUInt32LE(24000, 24);
+    wavHeader.writeUInt32LE(48000, 28);
+    wavHeader.writeUInt16LE(2, 32);
+    wavHeader.writeUInt16LE(16, 34);
+    wavHeader.write("data", 36);
+    wavHeader.writeUInt32LE(320, 40);
+
+    globalThis.fetch = async (reqUrl) => {
+      const u = String(reqUrl);
+      if (u.endsWith("/getFile")) {
+        return new Response(JSON.stringify({ ok: true, result: { file_path: "voice/file_907.oga" } }), { status: 200 });
+      }
+      if (u.includes("/file/bot")) {
+        return new Response(Buffer.from("OggS-mock-opus"), { status: 200 });
+      }
+      if (u.includes("generativelanguage.googleapis.com/v1beta/interactions")) {
+        return new Response(
+          JSON.stringify({
+            steps: [
+              {
+                type: "model_output",
+                content: [{ type: "audio", data: wavHeader.toString("base64") }],
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (u.includes("api.telegram.org")) {
+        calledMethods.push(u.split("/").pop());
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 950 } }), { status: 200 });
+      }
+      throw new Error(`Unexpected URL: ${u}`);
+    };
+
+    const dl = await downloadAttachment(
+      "7123456:AAHmock",
+      { voice: { file_id: "AwACAgIAAxkBAA1234", file_size: 2048, duration: 6 } },
+      path.join(dir, "uploads")
+    );
+    assert.ok(dl.localPath.endsWith(".ogg"), `Expected .ogg extension, got ${dl.localPath}`);
+    assert.equal(dl.duration, 6);
+
+    const synth = await synthesizeSpeech({
+      text: "Привет из Gemini TTS",
+      voice: "Kore",
+      config: { tts: { provider: "gemini", geminiApiKey: "AIzaMockKey1234567890" } },
+      workDir: dir,
+    });
+    assert.equal(synth.ok, true);
+    assert.equal(synth.engine, "gemini-3.8-flash-tts");
+    assert.ok(fs.existsSync(synth.path));
+
+    const sent = await sendMedia("7123456:AAHmock", "voice", {
+      chatId: "182609777",
+      filePath: dl.localPath,
+    });
+    assert.equal(sent.ok, true);
+    assert.ok(calledMethods.includes("sendVoice"), "mediaType='voice' must call Telegram sendVoice API");
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
+    else process.env.ANTIGRAVITY_AGENTAPI_EXE = origExe;
+    if (origProj === undefined) delete process.env.ANTIGRAVITY_PROJECT_ID;
+    else process.env.ANTIGRAVITY_PROJECT_ID = origProj;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
