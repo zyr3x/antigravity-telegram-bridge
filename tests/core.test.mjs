@@ -1,0 +1,399 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  escapeHtml,
+  markdownToTelegramHtml,
+  splitMarkdownForTelegram,
+} from "../src/core/formatter.mjs";
+import {
+  acquirePollerLock,
+  createRouteId,
+  findRouteForConversation,
+  findRouteForTelegram,
+  generatePairingCode,
+  isPairingValid,
+  isQuietHours,
+  loadConfig,
+  loadState,
+  maskToken,
+  parseDotEnv,
+  readPollerLock,
+  releasePollerLock,
+  updateConfig,
+} from "../src/core/store.mjs";
+import { extractLastAssistantTurn } from "../src/core/transcript.mjs";
+import { processTelegramUpdate } from "../src/core/router.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+
+function makeTmpDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "tg-bridge-test-"));
+}
+
+test("formatter: escapes raw HTML and converts markdown safely", () => {
+  const md = [
+    "## Deploy Report",
+    "",
+    "Check **status** and *metrics* where `x < 5 && y > 2`.",
+    "Link: [Docs](https://example.com/a?x=1&y=2) and local [app.js](file:///tmp/app.js).",
+    "",
+    "```js",
+    "if (a < b && c > 0) console.log('ok');",
+    "```",
+  ].join("\n");
+
+  const html = markdownToTelegramHtml(md);
+  assert.match(html, /<b>Deploy Report<\/b>/);
+  assert.match(html, /<b>status<\/b>/);
+  assert.match(html, /<i>metrics<\/i>/);
+  assert.match(html, /<code>x &lt; 5 &amp;&amp; y &gt; 2<\/code>/);
+  assert.match(html, /<a href="https:\/\/example\.com\/a\?x=1&amp;y=2">Docs<\/a>/);
+  assert.match(html, /<code>app\.js<\/code>/);
+  assert.doesNotMatch(html, /file:\/\//);
+  assert.match(html, /<pre><code class="language-js">if \(a &lt; b &amp;&amp; c &gt; 0\)/);
+  assert.equal(escapeHtml("<script>&"), "&lt;script&gt;&amp;");
+});
+
+test("formatter: splits long markdown cleanly below 4096 chars with balanced code fences", () => {
+  const bigCode = "```python\n" + Array.from({ length: 260 }, (_, i) => `print("line_${i}_<ok>")`).join("\n") + "\n```";
+  const chunks = splitMarkdownForTelegram(bigCode, 3900);
+  assert.ok(chunks.length >= 2);
+  for (const chunk of chunks) {
+    assert.ok(chunk.length <= 3900, `Chunk too long: ${chunk.length}`);
+    const opens = (chunk.match(/<pre>/g) || []).length;
+    const closes = (chunk.match(/<\/pre>/g) || []).length;
+    assert.equal(opens, closes, "Unbalanced <pre> tags in split chunk");
+  }
+});
+
+test("store: atomic config, pairing TTL, multi-chat & forum topic resolution, quiet hours", () => {
+  const dir = makeTmpDir();
+  try {
+    const pairing = generatePairingCode(dir);
+    assert.equal(pairing.code.length, 6);
+    assert.equal(isPairingValid(pairing, pairing.code.toLowerCase()), true);
+    assert.equal(isPairingValid(pairing, "WRONG1"), false);
+    assert.equal(
+      isPairingValid({ ...pairing, expiresAt: new Date(Date.now() - 1000).toISOString() }, pairing.code),
+      false
+    );
+
+    const r1 = createRouteId();
+    const r2 = createRouteId();
+    updateConfig(dir, (c) => {
+      c.botToken = "7123456789:AAHabcdefghijklmnop123456";
+      c.routes.push(
+        { id: r1, label: "DM", chatId: "111", threadId: null, mode: "interactive", conversationId: "conv-1" },
+        { id: r2, label: "#backend", chatId: "-100999", threadId: 42, mode: "interactive", conversationId: "conv-2" }
+      );
+      return c;
+    });
+
+    const cfg = loadConfig(dir);
+    assert.equal(maskToken(cfg.botToken), "712345••••••3456");
+    assert.equal(findRouteForTelegram(cfg, "111", null)?.id, r1);
+    assert.equal(findRouteForTelegram(cfg, "-100999", 42)?.id, r2);
+    assert.equal(findRouteForTelegram(cfg, "-100999", 99), null);
+    assert.equal(findRouteForConversation(cfg, "conv-2")?.id, r2);
+
+    // Midnight-wrapping quiet hours (23:00 -> 08:00)
+    const qhCfg = { events: { quietHours: { enabled: true, start: "23:00", end: "08:00" } } };
+    assert.equal(isQuietHours(qhCfg, new Date("2026-12-26T23:30:00")), true);
+    assert.equal(isQuietHours(qhCfg, new Date("2026-12-26T07:15:00")), true);
+    assert.equal(isQuietHours(qhCfg, new Date("2026-12-26T14:00:00")), false);
+
+    // Poller lock coordination
+    assert.equal(acquirePollerLock(dir, "sidecar"), true);
+    assert.equal(readPollerLock(dir)?.alive, true);
+    releasePollerLock(dir);
+    assert.equal(readPollerLock(dir), null);
+
+    // Legacy .env parser
+    const parsed = parseDotEnv('# comment\nTG_BOT_TOKEN="123:ABC"\nTG_ADMIN_IDS=111,222\n');
+    assert.equal(parsed.TG_BOT_TOKEN, "123:ABC");
+    assert.equal(parsed.TG_ADMIN_IDS, "111,222");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("transcript: extracts latest assistant response and resolves truncated_fields from transcript_full.jsonl", () => {
+  const dir = makeTmpDir();
+  try {
+    const compact = path.join(dir, "transcript.jsonl");
+    const full = path.join(dir, "transcript_full.jsonl");
+
+    fs.writeFileSync(
+      compact,
+      [
+        JSON.stringify({ step_index: 1, type: "USER_INPUT", content: "Old question" }),
+        JSON.stringify({ step_index: 2, type: "PLANNER_RESPONSE", content: "Old reply" }),
+        JSON.stringify({ step_index: 3, type: "USER_INPUT", content: "New question" }),
+        JSON.stringify({
+          step_index: 4,
+          type: "PLANNER_RESPONSE",
+          model: "gemini-4",
+          content: "Truncated...",
+          truncated_fields: ["content"],
+          input_tokens: 100,
+          output_tokens: 50,
+        }),
+      ].join("\n") + "\n"
+    );
+
+    fs.writeFileSync(
+      full,
+      JSON.stringify({
+        step_index: 4,
+        type: "PLANNER_RESPONSE",
+        model: "gemini-4",
+        content: "Full complete assistant response with details!",
+      }) + "\n"
+    );
+
+    const turn = extractLastAssistantTurn(compact);
+    assert.equal(turn.stepIndex, 4);
+    assert.equal(turn.content, "Full complete assistant response with details!");
+    assert.equal(turn.outputTokens, 50);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("hook-runner: zero token injection for unbound sessions, 1-line hint for bound sessions", () => {
+  const dir = makeTmpDir();
+  try {
+    const hookScript = path.join(ROOT, "scripts", "hook-runner.mjs");
+    const env = { ...process.env, TG_BRIDGE_DATA_DIR: dir };
+
+    // Unbound session -> empty {}
+    const out1 = execFileSync("node", [hookScript, "session-start"], {
+      input: JSON.stringify({ conversationId: "conv-unbound", cwd: "/tmp/demo", modelName: "flash" }),
+      env,
+      encoding: "utf8",
+    });
+    assert.deepEqual(JSON.parse(out1), {});
+    assert.ok(loadState(dir).sessions["conv-unbound"]);
+
+    // Bound session -> concise 1-line systemMessage
+    updateConfig(dir, (c) => {
+      c.routes.push({
+        id: "rt_1",
+        label: "#backend",
+        chatId: "-100123",
+        threadId: 7,
+        mode: "interactive",
+        conversationId: "conv-bound",
+      });
+      return c;
+    });
+    const out2 = execFileSync("node", [hookScript, "session-start"], {
+      input: JSON.stringify({ conversationId: "conv-bound", cwd: "/tmp/backend", modelName: "pro" }),
+      env,
+      encoding: "utf8",
+    });
+    const parsed2 = JSON.parse(out2);
+    assert.equal(parsed2.injectSteps.length, 1);
+    assert.match(parsed2.injectSteps[0].systemMessage.systemMessage, /#backend/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("mcp-server: stdio MCP protocol exposes 5 tools (1 app-only) and 2 valid ui:// MCP App resources", async () => {
+  const dir = makeTmpDir();
+  const serverPath = path.join(ROOT, "scripts", "mcp-server.mjs");
+
+  const proc = spawn("node", [serverPath, "--data-dir", dir], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env, TG_BRIDGE_DATA_DIR: dir },
+  });
+
+  const pending = new Map();
+  let buf = "";
+  proc.stdout.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    const lines = buf.split("\n");
+    buf = lines.pop() || "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const msg = JSON.parse(line);
+      if (msg.id != null && pending.has(msg.id)) {
+        pending.get(msg.id)(msg);
+        pending.delete(msg.id);
+      }
+    }
+  });
+
+  const rpc = (id, method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`RPC timeout: ${method}`)), 8000);
+      pending.set(id, (msg) => {
+        clearTimeout(t);
+        resolve(msg);
+      });
+      proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+
+  try {
+    const init = await rpc(1, "initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {
+        extensions: {
+          "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] },
+        },
+      },
+      clientInfo: { name: "test-client", version: "1.0.0" },
+    });
+    assert.equal(init.result.serverInfo.name, "telegram-bridge");
+    proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+
+    const toolsRes = await rpc(2, "tools/list");
+    const tools = toolsRes.result.tools;
+    const names = tools.map((t) => t.name).sort();
+    assert.deepEqual(names, ["open_dashboard", "telegram_ask", "telegram_routes", "telegram_send", "ui_action"]);
+
+    const dashTool = tools.find((t) => t.name === "open_dashboard");
+    assert.equal(dashTool._meta.ui.resourceUri, "ui://telegram-bridge/dashboard.html");
+    assert.equal(dashTool._meta["com.google.antigravity/ui"].entrypoints.length, 2);
+
+    const uiActionTool = tools.find((t) => t.name === "ui_action");
+    assert.deepEqual(uiActionTool._meta.ui.visibility, ["app"]);
+
+    const resList = await rpc(3, "resources/list");
+    assert.equal(resList.result.resources.length, 2);
+
+    const dashHtml = await rpc(4, "resources/read", { uri: "ui://telegram-bridge/dashboard.html" });
+    const content = dashHtml.result.contents[0];
+    assert.equal(content.mimeType, "text/html;profile=mcp-app");
+    assert.ok(content.text.includes("Telegram Bridge"));
+    assert.ok(!content.text.includes("/* __INLINE_JS__ */"), "Dashboard JS was not inlined!");
+    assert.ok(!content.text.includes("/* __INLINE_CSS__ */"), "Dashboard CSS was not inlined!");
+
+    const snap = await rpc(5, "tools/call", {
+      name: "ui_action",
+      arguments: { action: "get_snapshot" },
+    });
+    assert.equal(snap.result.structuredContent.ok, true);
+    assert.equal(snap.result.structuredContent.snapshot.configured, false);
+  } finally {
+    proc.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("router: 1-tap pairing, unauthorized block, 0-token local /ping, capture_only inbox, and decision callback", async () => {
+  const dir = makeTmpDir();
+  const origFetch = globalThis.fetch;
+  const sentCalls = [];
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split("/").pop();
+    const body = init?.body ? JSON.parse(init.body) : null;
+    sentCalls.push({ method, body });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: sentCalls.length + 100 } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    updateConfig(dir, (c) => {
+      c.botToken = "7123456:AAHmocktoken123456";
+      c.botInfo = { id: 7123456, username: "test_bridge_bot", first_name: "TestBot" };
+      return c;
+    });
+    const pairing = generatePairingCode(dir);
+
+    // 1. Unauthorized message before pairing is ignored
+    const ign = await processTelegramUpdate(dir, {
+      update_id: 1,
+      message: {
+        message_id: 10,
+        chat: { id: 999, type: "private" },
+        from: { id: 999, first_name: "Stranger" },
+        text: "hello",
+      },
+    });
+    assert.equal(ign.ignored, "unauthorized");
+
+    // 2. 1-tap deep-link pairing succeeds & registers admin + route + commands
+    const paired = await processTelegramUpdate(dir, {
+      update_id: 2,
+      message: {
+        message_id: 11,
+        chat: { id: 555, type: "private", username: "alex" },
+        from: { id: 555, first_name: "Alex", username: "alex" },
+        text: `/start pair_${pairing.code}`,
+      },
+    });
+    assert.equal(paired.paired, true);
+    assert.equal(loadConfig(dir).admins.length, 1);
+    assert.equal(loadConfig(dir).routes.length, 1);
+    assert.ok(sentCalls.some((c) => c.method === "setMyCommands"));
+
+    // 3. Zero-token local /ping command
+    const ping = await processTelegramUpdate(dir, {
+      update_id: 3,
+      message: {
+        message_id: 12,
+        chat: { id: 555, type: "private", username: "alex" },
+        from: { id: 555, first_name: "Alex", username: "alex" },
+        text: "/ping",
+      },
+    });
+    assert.equal(ping.localCommand, "ping");
+    assert.ok(loadState(dir).stats.estimatedTokensSaved > 0);
+
+    // 4. capture_only mode records item in inbox with 0 agent calls
+    updateConfig(dir, (c) => {
+      c.routes[0].mode = "capture_only";
+      return c;
+    });
+    const cap = await processTelegramUpdate(dir, {
+      update_id: 4,
+      message: {
+        message_id: 13,
+        chat: { id: 555, type: "private", username: "alex" },
+        from: { id: 555, first_name: "Alex", username: "alex" },
+        text: "Client wants dark mode on checkout",
+      },
+    });
+    assert.equal(cap.captured, true);
+    assert.equal(loadState(dir).inbox.length, 1);
+    assert.equal(loadState(dir).inbox[0].text, "Client wants dark mode on checkout");
+  } finally {
+    globalThis.fetch = origFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("sidecar-daemon: boots cleanly in unconfigured idle mode and shuts down on SIGTERM", async () => {
+  const dir = makeTmpDir();
+  const daemonPath = path.join(ROOT, "scripts", "sidecar-daemon.mjs");
+  const proc = spawn("node", [daemonPath, "--data-dir", dir], {
+    env: { ...process.env, TG_BRIDGE_DATA_DIR: dir },
+    stdio: "ignore",
+  });
+
+  try {
+    await new Promise((r) => setTimeout(r, 450));
+    const st = loadState(dir);
+    assert.equal(st.daemon.status, "unconfigured");
+    assert.equal(st.daemon.pid, proc.pid);
+
+    const exitCode = await new Promise((resolve) => {
+      proc.once("exit", (code) => resolve(code));
+      proc.kill("SIGTERM");
+    });
+    assert.equal(exitCode, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

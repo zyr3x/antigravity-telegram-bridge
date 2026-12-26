@@ -1,0 +1,29 @@
+name: Validate Telegram Bridge Plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install build dependencies
+        run: npm ci
+
+      - name: Build bundled zero-dep scripts & MCP App UI
+        run: npm run build
+
+      - name: Verify pre-built bundles are committed cleanly
+        run: git diff --exit-code scripts/ src/ui/generated-html.mjs
+
+      - name: Run unit tests
+        run: npm test

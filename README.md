@@ -1,256 +1,100 @@
-# 🔗 Antigravity Telegram Bridge
+<p align="center">
+  <img src="assets/logo.svg" alt="Telegram Bridge logo" width="96" height="96">
+</p>
 
-Universal Telegram chat interface for [Antigravity](https://antigravity.google/) agents.
-
-Drop this plugin into any project and instantly get a **two-way Telegram chat** to control your AI agent — send commands, receive notifications, get status updates.
+<h1 align="center">Telegram Bridge</h1>
 
 <p align="center">
-  <img src="assets/demo.png" alt="Antigravity Telegram Bridge Demo — Telegram chat + Antigravity UI" width="800">
+  <strong>Event-driven Telegram hub for Antigravity — multi-chat &amp; Forum Topic routing, capture-to-prompt inbox, team alert channels, human-in-the-loop decision buttons, and zero idle tokens.</strong>
+</p>
+
+<p align="center">
+  <a href="https://zyr3x.github.io/antigravity-telegram-bridge/">Website</a> ·
+  <a href="https://zyr3x.github.io/antigravity-telegram-bridge/privacy.html">Privacy</a> ·
+  <a href="#20-second-setup">20-Second Setup</a> ·
+  <a href="#why-telegram-bridge">Features</a>
 </p>
 
 ---
 
-## ⚡ Quick Start (3 steps)
+## Why Telegram Bridge?
 
-### 1. Create a Telegram Bot
+Rather than duplicating single-user mobile remote control, **Telegram Bridge** turns Telegram into a **local-first, zero-idle-token workflow fabric** for developers and teams:
 
-1. Open [@BotFather](https://t.me/BotFather) in Telegram
-2. Send `/newbot` and follow the prompts
-3. Copy the **bot token** (e.g. `7123456789:AAH...`)
-4. Get your **Telegram user ID** — send `/start` to [@userinfobot](https://t.me/userinfobot)
-
-### 2. Install the Plugin
-
-**Option A — Symlink (recommended, stays in sync with git):**
-```bash
-git clone https://github.com/zyr3x/antigravity-telegram-bridge.git ~/Development/antigravity-telegram-bridge
-ln -sf ~/Development/antigravity-telegram-bridge ~/.gemini/config/plugins/antigravity-telegram-bridge
-```
-> Updates are instant — just `git pull` inside the clone.
-
-**Option B — Copy (all projects):**
-```bash
-cp -r antigravity-telegram-bridge ~/.gemini/config/plugins/
-```
-
-**Option C — Project Skill (single project):**
-```bash
-cp -r antigravity-telegram-bridge/skills/telegram-bridge your-project/.agents/skills/
-```
-
-### 3. Configure
-
-Run the setup wizard:
-```bash
-python3 ~/.gemini/config/plugins/antigravity-telegram-bridge/skills/telegram-bridge/scripts/tg_setup.py
-```
-
-Or manually add to your project's `.env`:
-```env
-TG_BOT_TOKEN=7123456789:AAHxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TG_ADMIN_IDS=123456789
-```
-
-> Multiple admins: `TG_ADMIN_IDS=123456789,987654321`
+- **Zero Idle Tokens (100% Event-Driven):** A lightweight Node.js **Sidecar** daemon uses native Telegram `getUpdates` long-polling (`0` LLM tokens while idle) and handles `/chats`, `/new`, `/model`, `/status`, `/bind`, `/pause`, and `/resume` locally. Native **Lifecycle Hooks** (`Stop`, `PreToolUse`, `PostToolUse`, `SessionStart`) auto-deliver final responses and live tool progress directly from transcripts with **zero extra agent tool calls**.
+- **20-Second 1-Tap Pairing (No `@userinfobot`, No `.env`):** Open **Telegram Bridge** in the Antigravity sidebar, paste your `@BotFather` token, and click one deep link (`t.me/<bot>?start=pair_XXXX`). Tap **Start** in Telegram — your account is paired, commands are registered, and your first route is live.
+- **Multi-Chat &amp; Telegram Forum Topics:** Map Telegram Supergroup Forum Topics **1:1 to isolated Antigravity conversations** (`#backend`, `#frontend`, `#devops`, `#qa`). Each route supports its own **model tier** (`inherit`, `flash_lite`, `flash`, `pro`) and **mode**:
+  - `interactive` — full 2-way agent workstream + **Reply-to-Route** (reply to any older bot message to steer that exact conversation)
+  - `capture_only` — zero-token mobile intake inbox
+  - `notifications_only` — 1-way team/CI alert channel with Quiet Hours
+- **Capture-to-Prompt Inbox (Native Side Panel):** Snap a whiteboard photo, forward a client PDF, or record a voice note into Telegram → open the **Telegram Bridge** side panel and click **Attach to Prompt** to inject it straight into your active Antigravity conversation as a native context pill, or launch a background agent task in one click.
+- **Human-in-the-Loop Decision Buttons (`telegram_ask`):** Agents can request deployment sign-offs or architecture picks via clickable Telegram inline keyboards (sync wait or async push back).
+- **100% Local-First &amp; Zero Dependencies:** Runs on Antigravity's bundled Node.js runtime (`macOS`, `Windows`, `Linux`). No custom domain, no webhook server, no ngrok, no third-party relay — credentials stay on your machine (`0600`) and connect directly to `api.telegram.org`.
 
 ---
 
-## 📦 What's Inside
+## Install
 
+### Antigravity CLI / GitHub
+
+```bash
+agy plugin install https://github.com/zyr3x/antigravity-telegram-bridge
 ```
-antigravity-telegram-bridge/
-├── plugin.json                    # Antigravity plugin metadata
-├── README.md                      # This file
-└── skills/
-    └── telegram-bridge/
-        ├── SKILL.md               # Agent instructions (auto-loaded)
-        └── scripts/
-            ├── tg_utils.py        # Shared utilities (config, retries)
-            ├── tg_inbox.py        # Receive messages, files & button clicks
-            ├── tg_send.py         # Send text (supports inline buttons)
-            ├── tg_send_photo.py   # Send photos
-            ├── tg_send_document.py # Send files/documents
-            ├── tg_send_action.py  # Chat actions (typing...)
-            ├── tg_edit_message.py # Edit existing messages
-            └── tg_setup.py        # Interactive setup wizard
+
+### Local Development (Symlink)
+
+```bash
+git clone https://github.com/zyr3x/antigravity-telegram-bridge.git
+ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-bridge
 ```
 
 ---
 
-## 🛠 Usage
+## 20-Second Setup
 
-### Send a message
-```bash
-python3 scripts/tg_send.py -m "Hello from Antigravity!"
-python3 scripts/tg_send.py -m "⚠️ Alert!" --level warning
-python3 scripts/tg_send.py -m "Deploy?" --buttons "Yes:yes,No:no"
-python3 scripts/tg_send.py -m "Log entry" --thread-id 123
-python3 scripts/tg_send.py -m "if x < 5: print(x)" --parse-mode None
-```
+1. Open **Plugins → Telegram Bridge** in the Antigravity left sidebar (or ask your agent: *"setup telegram"*).
+2. Click **Open @BotFather**, create a bot, paste the token, and click **Verify &amp; Connect**.
+3. Click **Pair in Telegram** and tap **Start** — done.
 
-### Send media and files
-```bash
-python3 scripts/tg_send_photo.py --photo /path/to/image.png --caption "Screenshot"
-python3 scripts/tg_send_document.py --document /path/to/report.pdf --caption "Report"
-```
-
-### Edit messages (Progress bars)
-```bash
-python3 scripts/tg_edit_message.py -i <message_id> -c <chat_id> -t "Processing... 50%"
-```
-
-### Chat Actions
-```bash
-python3 scripts/tg_send_action.py -a typing
-```
-
-### Check inbox
-```bash
-python3 scripts/tg_inbox.py              # Fetch new messages (advances offset)
-python3 scripts/tg_inbox.py --peek       # Fetch without marking as read
-python3 scripts/tg_inbox.py --mark-read  # Skip all pending messages
-python3 scripts/tg_inbox.py --uploads-dir /custom/path  # Custom uploads dir
-```
-
-When a user sends a photo, document, or voice message, files are automatically downloaded to `.telegram_uploads/` in the project root (configurable via `TG_UPLOADS_DIR` in `.env`).
-
-### Message levels
-
-| Level | Emoji | Behavior |
-|-------|-------|----------|
-| `info` (default) | 🔵 | Silent delivery (no push sound) |
-| `warning` | 🟡 | Standard delivery |
-| `critical` | 🔴 | Sent with notification sound |
+> **Upgrading from v1?** If your workspace already has a `.env` with `TG_BOT_TOKEN` and `TG_ADMIN_IDS`, the dashboard automatically offers **1-Click Import**.
 
 ---
 
-## 🔧 Environment Variables
+## Architecture (Zero Idle Tokens)
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `TG_BOT_TOKEN` | ✅ | Telegram Bot API token from BotFather |
-| `TG_ADMIN_IDS` | ✅ | Comma-separated Telegram user IDs |
-| `TG_THREAD_ID` | ❌ | Topic ID for Telegram groups with forums |
-| `TG_UPLOADS_DIR` | ❌ | Directory for downloaded files. Default: `<project_root>/.telegram_uploads/` |
-| `TG_POLL_INTERVAL` | ❌ | Inbox check frequency in minutes (default: `5`). Set `1` for near real-time, `10` for relaxed |
-
-> **Backward compatibility:** Also supports `AGENT_TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_IDS` as fallback names.
+| Component | File | Purpose | Token Cost |
+| --- | --- | --- | --- |
+| **MCP Server + App UI** | `mcp_config.json` → `scripts/mcp-server.mjs` | Interactive Full-Page &amp; Side Panel Dashboard (`ui://`), inline delivery cards, 4 lean tools (`open_dashboard`, `telegram_send`, `telegram_ask`, `telegram_routes`) + 1 app-only controller | Minimal (4 compact schemas) |
+| **Event Sidecar** | `sidecars/telegram-listener/sidecar.json` → `scripts/sidecar-daemon.mjs` | Persistent Telegram long-polling, local slash commands, attachment downloads, Forum Topic &amp; Reply-to-Route dispatch via `agentapi` | **0 tokens** idle &amp; local cmds |
+| **Lifecycle Hooks** | `hooks.json` → `scripts/hook-runner.mjs` | `SessionStart` registry, `PreToolUse` live progress message edits, `PostToolUse` error alerts, `Stop` auto-reply from `transcript.jsonl` | **0 extra LLM calls** |
+| **Skill** | `skills/telegram-bridge/SKILL.md` | Lean progressive-disclosure instructions | Loaded on demand only |
 
 ---
 
-## 🤖 How It Works
+## Telegram Commands (Handled Locally · 0 Tokens)
 
-### Chat Commands
-
-| Command | What it does |
-|---------|-------------|
-| `setup telegram` | Runs setup wizard — asks for bot token & admin IDs, saves to `.env` |
-| `start telegram` | Creates CRON to check inbox every N minutes (polls for your messages) |
-| `stop telegram` | Stops the CRON — agent stops listening to Telegram |
-
-> Nothing starts automatically. You control when Telegram is active.
-
-### Flow
-
-```
-┌──────────────────────────────────────────────────────────┐
-│                  ONE-TIME SETUP                          │
-│                                                          │
-│  1. Copy plugin to ~/.gemini/config/plugins/             │
-│  2. Tell the agent: "setup telegram"                     │
-│     → runs tg_setup.py → saves token to .env            │
-└────────────────────────┬─────────────────────────────────┘
-                         │
-                         ▼
-┌──────────────────────────────────────────────────────────┐
-│            YOU SAY: "start telegram"                     │
-│                                                          │
-│  Agent creates a CRON:                                   │
-│  schedule(cron="*/5 * * * *", prompt="                   │
-│    1. Run tg_inbox.py                                    │
-│    2. If messages → process → reply via tg_send.py       │
-│    3. If empty → do nothing                              │
-│  ")                                                      │
-└────────────────────────┬─────────────────────────────────┘
-                         │
-                         ▼
-┌──────────────────────────────────────────────────────────┐
-│              LOOP (every N minutes, automatic)           │
-│                                                          │
-│  CRON wakes agent → agent runs tg_inbox.py              │
-│                                                          │
-│  ├─ No messages → [] → agent sleeps                     │
-│  │                                                       │
-│  └─ Message from you: "what's the weather?"             │
-│           │                                              │
-│           ▼                                              │
-│     Agent processes (MCP tools, search, analysis...)     │
-│           │                                              │
-│           ▼                                              │
-│     tg_send.py -m "☀️ 24°C, sunny, low wind"            │
-│           │                                              │
-│           ▼                                              │
-│     You receive the reply in Telegram ✅                 │
-└──────────────────────────────────────────────────────────┘
-
-         "stop telegram" → CRON killed → agent stops listening
-```
-
+| Command | Action |
+| --- | --- |
+| `/chats` | Interactive picker of active Antigravity conversations |
+| `/new [title]` | Start a fresh Antigravity conversation |
+| `/model [tier]` | Switch model tier (`inherit`, `flash_lite`, `flash`, `pro`) for this chat/topic |
+| `/bind [label]` | Register the current group or Forum Topic as a managed route |
+| `/status` | Live bridge health, active route, hooks status, and estimated tokens saved |
+| `/pause` / `/resume` | Pause or resume auto-replies for this chat/topic |
+| `/ping` | Instant latency check (`0 tokens`) |
+| `/help` | Command overview |
 
 ---
 
-## 💬 Conversation Examples
+## Development &amp; Verification
 
-### You message the bot → Agent replies
-
-```
-👤 You:  "hey, are you alive?"
-🤖 Bot:  "🔵 Yes! Session is active, everything is running smoothly."
-
-👤 You:  "what's the weather in Berlin?"
-🤖 Bot:  "🔵 Berlin: ☀️ 24°C, sunny, humidity 45%, wind 12 km/h"
-
-👤 You:  "summarize today's news"
-🤖 Bot:  "🔵 Top stories:
-          1. EU announces new AI regulation framework
-          2. SpaceX launches Starship test flight #7
-          3. Bitcoin ETF sees record inflows"
-
-👤 You:  "list all files in /tmp"
-🤖 Bot:  "🔵 Found 12 files in /tmp:
-          - report_2026.pdf (2.1 MB)
-          - debug.log (340 KB)
-          ..."
-
-👤 You:  "stop all tasks"
-🤖 Bot:  "🟡 ⚠️ All scheduled tasks paused. Send 'resume' to restart."
+```bash
+npm install
+npm run build      # Bundles single-file MCP App HTML + zero-dep Node scripts
+npm test           # Runs unit tests (formatter, store, pairing, routing, transcript)
+npm run validate   # Runs: agy plugin validate --strict .
 ```
 
-### Agent sends notifications proactively
+## License
 
-```
-🤖 Bot:  "🟢 Session started | Ready to assist"
-
-🤖 Bot:  "🔵 Task completed: database backup finished (2.3 GB)"
-
-🤖 Bot:  "🟡 ⚠️ Disk usage at 85% — consider cleanup"
-
-🤖 Bot:  "🔴 Build failed: 3 errors in main.py (see details)"
-
-🤖 Bot:  "😴 Session ended | Next check in 30 min"
-```
-
----
-
-## 📋 Requirements
-
-- Python 3.8+
-- Zero external dependencies (stdlib only)
-- Telegram Bot API token
-
----
-
-## 📄 License
-
-MIT
-
+[MIT](LICENSE)

@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+import { resolveDataDir } from "./core/paths.mjs";
+import { processTelegramUpdate } from "./core/router.mjs";
+import {
+  acquirePollerLock,
+  appendEvent,
+  loadConfig,
+  loadState,
+  releasePollerLock,
+  updateState,
+} from "./core/store.mjs";
+import { getUpdates } from "./core/telegram-api.mjs";
+
+const dataDir = resolveDataDir(process.argv.slice(2));
+const OWNER = "sidecar";
+
+let shuttingDown = false;
+let activeAbort = null;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function updateDaemonStatus(status, lastError = null) {
+  updateState(dataDir, (s) => {
+    s.daemon = {
+      pid: process.pid,
+      owner: OWNER,
+      startedAt: s.daemon?.pid === process.pid ? s.daemon.startedAt : new Date().toISOString(),
+      lastHeartbeat: new Date().toISOString(),
+      status,
+      lastError,
+    };
+    return s;
+  });
+}
+
+async function runLoop() {
+  updateDaemonStatus("idle");
+
+  let backoffMs = 2000;
+
+  while (!shuttingDown) {
+    const config = loadConfig(dataDir);
+    const state = loadState(dataDir);
+    const hasPairing = Boolean(state.pairing && Date.now() < Date.parse(state.pairing.expiresAt || 0));
+
+    // Sleep quietly at 0 CPU / 0 network until token is configured (and either admins exist or pairing is active)
+    if (!config.botToken || !config.enabled || config.pollingPaused || (config.admins.length === 0 && !hasPairing)) {
+      const nextStatus = !config.botToken
+        ? "unconfigured"
+        : config.pollingPaused || !config.enabled
+          ? "paused"
+          : "awaiting_pairing";
+      updateDaemonStatus(nextStatus);
+      releasePollerLock(dataDir);
+      await sleep(2000);
+      continue;
+    }
+
+    // Acquire single-poller lease so no two processes call getUpdates simultaneously
+    if (!acquirePollerLock(dataDir, OWNER)) {
+      updateDaemonStatus("standby");
+      await sleep(3000);
+      continue;
+    }
+
+    updateDaemonStatus("running");
+
+    // Shorter timeout during active pairing for snappy UX; 25s long-poll in normal mode
+    const pollTimeout = hasPairing ? 5 : 25;
+    activeAbort = new AbortController();
+
+    const res = await getUpdates(config.botToken, {
+      offset: state.offset || 0,
+      timeout: pollTimeout,
+      signal: activeAbort.signal,
+    });
+    activeAbort = null;
+
+    if (shuttingDown) break;
+
+    if (!res.ok) {
+      if (res.aborted) continue;
+      const errMsg = res.error || "getUpdates failed";
+      updateDaemonStatus("error", errMsg);
+      // 409 Conflict: another poller (e.g. webhook or external bot instance) active — back off cleanly
+      if (res.errorCode === 409) {
+        appendEvent(dataDir, {
+          kind: "poller_conflict",
+          direction: "sys",
+          summary: "Telegram 409 Conflict: another bot consumer or webhook is active.",
+          tokens: 0,
+        });
+        await sleep(Math.min(backoffMs * 2, 30_000));
+      } else {
+        await sleep(backoffMs);
+      }
+      backoffMs = Math.min(backoffMs * 2, 30_000);
+      continue;
+    }
+
+    backoffMs = 2000;
+    const updates = Array.isArray(res.result) ? res.result : [];
+    if (updates.length === 0) continue;
+
+    // Advance offset immediately BEFORE processing so a crash never replays duplicates
+    const maxId = Math.max(...updates.map((u) => u.update_id));
+    updateState(dataDir, (s) => {
+      s.offset = Math.max(s.offset || 0, maxId + 1);
+      return s;
+    });
+
+    for (const update of updates) {
+      if (shuttingDown) break;
+      try {
+        await processTelegramUpdate(dataDir, update);
+      } catch (err) {
+        appendEvent(dataDir, {
+          kind: "update_error",
+          direction: "sys",
+          summary: String(err?.message || err).slice(0, 180),
+          tokens: 0,
+        });
+      }
+    }
+  }
+
+  releasePollerLock(dataDir);
+  updateDaemonStatus("stopped");
+}
+
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  activeAbort?.abort();
+  releasePollerLock(dataDir);
+  setTimeout(() => process.exit(0), 200);
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+
+runLoop().catch((err) => {
+  try {
+    updateDaemonStatus("error", String(err?.message || err));
+  } catch {
+    // ignore
+  }
+  releasePollerLock(dataDir);
+  process.exit(1);
+});

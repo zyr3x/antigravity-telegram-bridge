@@ -1,13 +1,18 @@
-# Python
+# Dependencies
+node_modules/
+
+# Environment & secrets
+.env
+.env.*
+
+# Runtime state
+.telegram_offset
+.telegram_uploads/
+
+# Python legacy artifacts
 __pycache__/
 *.py[cod]
 *.pyo
-
-# Environment
-.env
-
-# Telegram state
-.telegram_offset
 
 # IDE
 .idea/

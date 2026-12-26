@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Privacy &amp; Security — Telegram Bridge</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#f8fafc, #0b0e14);
+        --surface: light-dark(#ffffff, #131823);
+        --fg: light-dark(#0f172a, #f1f5f9);
+        --fg-2: light-dark(#475569, #94a3b8);
+        --border: light-dark(#e2e8f0, #232d40);
+        --accent: light-dark(#0284c7, #38bdf8);
+        --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); line-height: 1.65; }
+      .wrap { max-width: 740px; margin: 0 auto; padding: 36px 20px 64px; }
+      .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px; }
+      a { color: var(--accent); text-decoration: none; }
+      h1 { margin-top: 0; }
+      h2 { margin-top: 24px; font-size: 18px; }
+      p, li { color: var(--fg-2); font-size: 14.5px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <p><a href="./">← Back to Telegram Bridge</a></p>
+      <div class="card">
+        <h1>Privacy &amp; Security Policy</h1>
+        <p><strong>Effective Date:</strong> December 2026 · <strong>Plugin:</strong> Telegram Bridge (<code>telegram-bridge</code>)</p>
+
+        <h2>1. Local-First Architecture</h2>
+        <p>Telegram Bridge runs entirely on your local machine inside Google Antigravity. It does <strong>not</strong> operate any developer-hosted backend, analytics endpoint, relay proxy, or cloud database.</p>
+
+        <h2>2. Data Stored Locally</h2>
+        <ul>
+          <li><strong>Configuration &amp; Bot Token:</strong> Stored locally in Antigravity's plugin data directory (<code>${PLUGIN_DATA}/config.json</code>) with owner-only file permissions (<code>0600</code>). The bot token is never exposed in full to LLM prompts or UI snapshots.</li>
+          <li><strong>Routing State &amp; Event Feed:</strong> Local session bindings, pairing codes (10-minute TTL), inbox metadata, and a rolling event feed are stored strictly under <code>${PLUGIN_DATA}</code>.</li>
+          <li><strong>Downloaded Attachments:</strong> Photos, documents, and voice notes you send to your bot are downloaded locally under <code>${PLUGIN_DATA}/uploads</code> (or your configured directory).</li>
+        </ul>
+
+        <h2>3. External Network Connections</h2>
+        <p>The plugin communicates <strong>exclusively</strong> with the official Telegram Bot API (<code>https://api.telegram.org</code>) using the bot token you explicitly provide. No telemetry or usage data is transmitted anywhere else.</p>
+
+        <h2>4. Access Control</h2>
+        <p>Only Telegram user IDs paired through a time-limited one-time pairing code or explicitly added by you as authorized admins can interact with the bridge. Messages from all other Telegram users are silently ignored.</p>
+
+        <h2>5. Deletion</h2>
+        <p>Click <strong>Disconnect Bot &amp; Reset</strong> in the Live Feed tab or uninstall the plugin to revoke local configuration immediately. You may also revoke the bot token at any time via <code>@BotFather</code>.</p>
+      </div>
+    </div>
+  </body>
+</html>
