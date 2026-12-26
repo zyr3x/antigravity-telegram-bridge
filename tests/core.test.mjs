@@ -29,6 +29,7 @@ import {
 } from "../src/core/store.mjs";
 import { extractLastAssistantTurn } from "../src/core/transcript.mjs";
 import { processTelegramUpdate } from "../src/core/router.mjs";
+import { redactToken } from "../src/core/telegram-api.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -77,7 +78,7 @@ test("store: atomic config, pairing TTL, multi-chat & forum topic resolution, qu
   const dir = makeTmpDir();
   try {
     const pairing = generatePairingCode(dir);
-    assert.equal(pairing.code.length, 6);
+    assert.equal(pairing.code.length, 8);
     assert.equal(isPairingValid(pairing, pairing.code.toLowerCase()), true);
     assert.equal(isPairingValid(pairing, "WRONG1"), false);
     assert.equal(
@@ -394,6 +395,71 @@ test("sidecar-daemon: boots cleanly in unconfigured idle mode and shuts down on 
     });
     assert.equal(exitCode, 0);
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("security: redacts bot tokens in errors, locks out pairing brute-force, blocks bot senders", async () => {
+  const secretToken = "7123456789:AAHsuperSecretToken9999999";
+  const leaked = `fetch failed: https://api.telegram.org/bot${secretToken}/getUpdates`;
+  assert.doesNotMatch(redactToken(leaked, secretToken), /AAHsuperSecret/);
+  assert.match(redactToken(leaked, secretToken), /\[REDACTED\]/);
+
+  const dir = makeTmpDir();
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  try {
+    updateConfig(dir, (c) => {
+      c.botToken = secretToken;
+      c.botInfo = { id: 7123456789, username: "sec_bot", first_name: "SecBot" };
+      return c;
+    });
+    const pairing = generatePairingCode(dir);
+
+    // Bot accounts cannot pair even with valid code
+    const botAttempt = await processTelegramUpdate(dir, {
+      update_id: 100,
+      message: {
+        message_id: 1,
+        chat: { id: 123, type: "private" },
+        from: { id: 123, is_bot: true, first_name: "EvilBot" },
+        text: `/start pair_${pairing.code}`,
+      },
+    });
+    assert.equal(botAttempt.ignored, "bot_or_anonymous");
+
+    // 5 wrong attempts invalidate the pairing code permanently
+    for (let i = 1; i <= 5; i++) {
+      await processTelegramUpdate(dir, {
+        update_id: 100 + i,
+        message: {
+          message_id: 1 + i,
+          chat: { id: 777, type: "private" },
+          from: { id: 777, first_name: "Attacker" },
+          text: `/start pair_DEAD000${i}`,
+        },
+      });
+    }
+    assert.equal(loadState(dir).pairing, null);
+
+    // Even valid code is now rejected after lockout
+    const afterLock = await processTelegramUpdate(dir, {
+      update_id: 200,
+      message: {
+        message_id: 20,
+        chat: { id: 555, type: "private" },
+        from: { id: 555, first_name: "Legit" },
+        text: `/start pair_${pairing.code}`,
+      },
+    });
+    assert.equal(afterLock.paired, false);
+  } finally {
+    globalThis.fetch = origFetch;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

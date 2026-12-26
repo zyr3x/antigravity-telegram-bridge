@@ -14,6 +14,7 @@ import {
   isPairingValid,
   loadConfig,
   loadState,
+  recordFailedPairingAttempt,
   updateConfig,
   updateState,
 } from "./store.mjs";
@@ -28,14 +29,16 @@ import {
 } from "./telegram-api.mjs";
 
 export const BOT_COMMANDS = [
-  { command: "chats", description: "Switch active Antigravity conversation" },
+  { command: "chats", description: "Join or switch Antigravity conversation" },
+  { command: "join", description: "Join an active Antigravity conversation" },
+  { command: "leave", description: "Unsubscribe & detach from current conversation" },
   { command: "new", description: "Start a new conversation (/new [title])" },
   { command: "status", description: "Bridge status, active route & token savings" },
   { command: "model", description: "Switch model tier for this chat/topic" },
   { command: "bind", description: "Register this chat or forum topic as a route" },
-  { command: "pause", description: "Pause auto-replies for this chat/topic" },
-  { command: "resume", description: "Resume auto-replies for this chat/topic" },
-  { command: "help", description: "Show Telegram Bridge commands" },
+  { command: "mute", description: "Mute auto-replies without leaving" },
+  { command: "unmute", description: "Unmute auto-replies" },
+  { command: "help", description: "Show commands" },
 ];
 
 // Conservative estimate of LLM tokens avoided per local command or hook delivery vs v1 polling
@@ -147,14 +150,28 @@ function recordLocalCommandStat(dataDir) {
 }
 
 async function handlePairing(dataDir, config, msg, candidateCode) {
+  // Reject bots or anonymous senders from pairing
+  if (!msg.from?.id || msg.from.is_bot) {
+    return { handled: false, ignored: "bot_or_anonymous" };
+  }
   const state = loadState(dataDir);
   if (!isPairingValid(state.pairing, candidateCode)) {
+    const locked = recordFailedPairingAttempt(dataDir);
+    if (locked) {
+      appendEvent(dataDir, {
+        kind: "pairing_locked_out",
+        direction: "sys",
+        chatId: String(msg.chat.id),
+        summary: "Pairing code invalidated after 5 failed attempts",
+        tokens: 0,
+      });
+    }
     await sendMessage(config.botToken, {
       chatId: msg.chat.id,
       threadId: msg.message_thread_id,
-      text: "⚠️ Pairing code is invalid or expired. Generate a fresh link in the <b>Telegram Bridge</b> dashboard.",
+      text: "⚠️ Pairing code is invalid or expired. Generate a fresh link in the <b>Bridge for Telegram</b> dashboard.",
     });
-    return { handled: true, paired: false };
+    return { handled: true, paired: false, locked };
   }
 
   const from = msg.from || {};
@@ -291,10 +308,15 @@ async function sendStatusMessage(dataDir, config, chatId, threadId, route) {
 
   const kb = buildInlineKeyboard([
     [
-      { text: "📋 Chats", callback_data: "act:chats" },
-      { text: route?.autoReply ? "⏸ Pause" : "▶️ Resume", callback_data: route?.autoReply ? "act:pause" : "act:resume" },
+      { text: "📋 Join / Switch", callback_data: "act:chats" },
+      route?.conversationId
+        ? { text: "🚪 Leave Chat", callback_data: "act:leave" }
+        : { text: "➕ New Session", callback_data: "act:new" },
     ],
-    [{ text: "➕ New Session", callback_data: "act:new" }],
+    [
+      { text: route?.autoReply ? "🔇 Mute" : "🔊 Unmute", callback_data: route?.autoReply ? "act:pause" : "act:resume" },
+      ...(route?.conversationId ? [{ text: "➕ New Session", callback_data: "act:new" }] : []),
+    ],
   ]);
 
   await sendMessage(config.botToken, { chatId, threadId, text, replyMarkup: kb });
@@ -321,14 +343,15 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       chatId,
       threadId,
       text: [
-        "<b>🔗 Telegram Bridge Commands</b> <i>(0 LLM tokens)</i>",
+        "<b>🔗 Bridge for Telegram Commands</b> <i>(0 LLM tokens)</i>",
         "",
-        "• <code>/chats</code> — list & switch Antigravity conversations",
+        "• <code>/chats</code> or <code>/join</code> — pick &amp; join an Antigravity conversation",
+        "• <code>/leave</code> — detach &amp; unsubscribe from the current conversation",
         "• <code>/new [title]</code> — start a fresh conversation",
         "• <code>/model [inherit|flash_lite|flash|pro]</code> — set model tier",
         "• <code>/bind [label]</code> — register this chat or topic as a route",
-        "• <code>/status</code> — show active route, hooks & token savings",
-        "• <code>/pause</code> / <code>/resume</code> — pause or resume auto-replies",
+        "• <code>/mute</code> / <code>/unmute</code> — temporarily mute auto-replies",
+        "• <code>/status</code> — show active route, hooks &amp; token savings",
         "• <b>Tip:</b> Reply to any bot message to route directly to that conversation!",
       ].join("\n"),
       replyMarkup: buildInlineKeyboard([
@@ -347,9 +370,36 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
     return true;
   }
 
-  if (cmd === "chats" || cmd === "sessions") {
+  if (cmd === "chats" || cmd === "sessions" || cmd === "join") {
     recordLocalCommandStat(dataDir);
     await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route);
+    return true;
+  }
+
+  if (cmd === "leave" || cmd === "detach" || cmd === "unsubscribe") {
+    recordLocalCommandStat(dataDir);
+    const prevId = route.conversationId;
+    updateConfig(dataDir, (cfg) => {
+      const target = cfg.routes.find((r) => r.id === route.id);
+      if (target) {
+        target.conversationId = null;
+        target.autoReply = false;
+      }
+      return cfg;
+    });
+    await sendMessage(config.botToken, {
+      chatId,
+      threadId,
+      text: prevId
+        ? `🚪 <b>Left conversation</b> <code>${escapeHtml(prevId.slice(0, 8))}</code>. You won't receive updates from it anymore.\nTap below to join another conversation or start a fresh one.`
+        : "🚪 This chat is detached (not subscribed to any conversation).",
+      replyMarkup: buildInlineKeyboard([
+        [
+          { text: "📋 Join a Chat", callback_data: "act:chats" },
+          { text: "➕ New Session", callback_data: "act:new" },
+        ],
+      ]),
+    });
     return true;
   }
 
@@ -369,9 +419,9 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
     return true;
   }
 
-  if (cmd === "pause" || cmd === "resume") {
+  if (cmd === "pause" || cmd === "resume" || cmd === "mute" || cmd === "unmute") {
     recordLocalCommandStat(dataDir);
-    const active = cmd === "resume";
+    const active = cmd === "resume" || cmd === "unmute";
     updateConfig(dataDir, (cfg) => {
       const target = cfg.routes.find((r) => r.id === route.id);
       if (target) target.autoReply = active;
@@ -381,10 +431,10 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       chatId,
       threadId,
       text: active
-        ? "▶️ Auto-replies <b>resumed</b> for this chat."
-        : "⏸ Auto-replies <b>paused</b> for this chat. Send <code>/resume</code> anytime.",
+        ? "🔊 Auto-replies <b>enabled</b> for this chat."
+        : "🔇 Auto-replies <b>muted</b> for this chat. Send <code>/unmute</code> anytime.",
       replyMarkup: buildInlineKeyboard([
-        [{ text: active ? "⏸ Pause" : "▶️ Resume", callback_data: active ? "act:pause" : "act:resume" }],
+        [{ text: active ? "🔇 Mute" : "🔊 Unmute", callback_data: active ? "act:pause" : "act:resume" }],
       ]),
     });
     return true;
@@ -437,7 +487,10 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
     }
     updateConfig(dataDir, (cfg) => {
       const r = cfg.routes.find((item) => item.id === route.id);
-      if (r) r.conversationId = target.id;
+      if (r) {
+        r.conversationId = target.id;
+        r.autoReply = true;
+      }
       return cfg;
     });
     await sendMessage(config.botToken, {
@@ -501,12 +554,45 @@ async function handleCallbackQuery(dataDir, config, cbq) {
     return { handled: true };
   }
 
+  if (data === "act:leave") {
+    recordLocalCommandStat(dataDir);
+    if (route) {
+      updateConfig(dataDir, (cfg) => {
+        const r = cfg.routes.find((item) => item.id === route.id);
+        if (r) {
+          r.conversationId = null;
+          r.autoReply = false;
+        }
+        return cfg;
+      });
+    }
+    await answerCallbackQuery(config.botToken, {
+      callbackQueryId: cbq.id,
+      text: "Left conversation",
+    });
+    await sendMessage(config.botToken, {
+      chatId,
+      threadId,
+      text: "🚪 <b>Left conversation.</b> Tap below whenever you want to join a chat or start a new one.",
+      replyMarkup: buildInlineKeyboard([
+        [
+          { text: "📋 Join a Chat", callback_data: "act:chats" },
+          { text: "➕ New Session", callback_data: "act:new" },
+        ],
+      ]),
+    });
+    return { handled: true };
+  }
+
   if (data === "act:new") {
     recordLocalCommandStat(dataDir);
     if (route) {
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
-        if (r) r.conversationId = null;
+        if (r) {
+          r.conversationId = null;
+          r.autoReply = true;
+        }
         return cfg;
       });
     }
@@ -547,7 +633,10 @@ async function handleCallbackQuery(dataDir, config, cbq) {
     if (match && route) {
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
-        if (r) r.conversationId = match.id;
+        if (r) {
+          r.conversationId = match.id;
+          r.autoReply = true;
+        }
         return cfg;
       });
       await answerCallbackQuery(config.botToken, {
@@ -715,6 +804,7 @@ async function dispatchPromptToAgent(dataDir, config, route, msg, promptText, op
         const target = cfg.routes.find((r) => r.id === route.id);
         if (target) {
           target.conversationId = conversationId;
+          target.autoReply = true;
           target.lastActivityAt = new Date().toISOString();
         }
         return cfg;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -27,6 +28,7 @@ import {
   createRouteId,
   detectLegacyEnv,
   findRouteForConversation,
+  generatePairingCode,
   getPrimaryAdminChat,
   isConfigured,
   isQuietHours,
@@ -54,6 +56,40 @@ const DASHBOARD_URI = "ui://telegram-bridge/dashboard.html";
 const CARD_URI = "ui://telegram-bridge/status-card.html";
 
 const dataDir = resolveDataDir(process.argv.slice(2), { recordPointer: true });
+
+/**
+ * Blocks accidental or prompt-injected exfiltration of sensitive credentials/keys via telegram_send(mediaPath).
+ */
+export function isBlockedMediaPath(filePath, pluginDataDir = dataDir) {
+  const resolved = path.resolve(String(filePath || ""));
+  const home = os.homedir();
+  const base = path.basename(resolved).toLowerCase();
+
+  if (resolved.startsWith(path.resolve(pluginDataDir) + path.sep) && base === "config.json") {
+    return "Refusing to send Telegram Bridge config.json (contains bot token).";
+  }
+
+  const blockedPrefixes = [
+    path.join(home, ".ssh"),
+    path.join(home, ".aws"),
+    path.join(home, ".gnupg"),
+    path.join(home, ".kube"),
+    path.join(home, ".gemini", "config", "config.json"),
+  ];
+  for (const prefix of blockedPrefixes) {
+    const norm = path.resolve(prefix);
+    if (resolved === norm || resolved.startsWith(norm + path.sep)) {
+      return `Refusing to send sensitive credential path (${path.basename(norm)}).`;
+    }
+  }
+
+  const blockedBasenames = new Set([".env", ".netrc", ".npmrc", ".pypirc", "id_rsa", "id_ed25519", "credentials.json"]);
+  if (blockedBasenames.has(base) || base.startsWith(".env.") || /\.(pem|key|p12|pfx)$/i.test(base)) {
+    return `Refusing to send sensitive file (${base}).`;
+  }
+
+  return null;
+}
 
 function loadHtml(envOverrideKey, fallbackHtml) {
   const overridePath = process.env[envOverrideKey];
@@ -414,6 +450,14 @@ registerAppTool(
     let error = null;
 
     if (args.mediaPath) {
+      const blockedReason = isBlockedMediaPath(args.mediaPath, dataDir);
+      if (blockedReason) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: blockedReason }],
+          structuredContent: { kind: "send", ok: false, error: blockedReason },
+        };
+      }
       const caption = args.text ? formatWithLevel(args.text, level) : "";
       const res = await sendMedia(config.botToken, args.mediaType || "document", {
         chatId: target.chatId,
@@ -833,18 +877,9 @@ registerAppTool(
 
         await setMyCommands(token, BOT_COMMANDS);
 
-        // Automatically generate a 1-tap pairing link if no admins exist yet
+        // Automatically generate a 1-tap pairing link (32-bit entropy + lockout) if no admins exist yet
         if (cfg.admins.length === 0) {
-          const code = crypto.randomBytes(3).toString("hex").toUpperCase();
-          const now = Date.now();
-          updateState(dataDir, (s) => {
-            s.pairing = {
-              code,
-              createdAt: new Date(now).toISOString(),
-              expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
-            };
-            return s;
-          });
+          generatePairingCode(dataDir);
         }
 
         appendEvent(dataDir, {
@@ -861,18 +896,9 @@ registerAppTool(
       }
 
       if (action === "start_pairing") {
-        const code = crypto.randomBytes(3).toString("hex").toUpperCase();
-        const now = Date.now();
-        updateState(dataDir, (s) => {
-          s.pairing = {
-            code,
-            createdAt: new Date(now).toISOString(),
-            expiresAt: new Date(now + 10 * 60 * 1000).toISOString(),
-          };
-          return s;
-        });
+        const pairing = generatePairingCode(dataDir);
         return {
-          content: [{ type: "text", text: `Pairing code ${code} ready` }],
+          content: [{ type: "text", text: `Pairing code ${pairing.code} ready` }],
           structuredContent: { ok: true, snapshot: await buildSnapshot() },
         };
       }

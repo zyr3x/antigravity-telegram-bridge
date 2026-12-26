@@ -7,6 +7,8 @@ const MAX_EVENTS = 250;
 const MAX_MESSAGE_MAP = 500;
 const MAX_SESSIONS = 100;
 const MAX_INBOX = 60;
+const MAX_PENDING_ASKS = 50;
+const MAX_PAIRING_FAILURES = 5;
 
 export function createDefaultConfig() {
   return {
@@ -164,6 +166,15 @@ export function saveState(dataDir, state) {
     merged.inbox = merged.inbox.slice(0, MAX_INBOX);
   }
 
+  // Prune pendingAsks to MAX_PENDING_ASKS newest entries
+  const askEntries = Object.entries(merged.pendingAsks);
+  if (askEntries.length > MAX_PENDING_ASKS) {
+    askEntries.sort((a, b) =>
+      String(b[1]?.createdAt || "").localeCompare(String(a[1]?.createdAt || ""))
+    );
+    merged.pendingAsks = Object.fromEntries(askEntries.slice(0, MAX_PENDING_ASKS));
+  }
+
   atomicWriteJson(statePath, merged, 0o600);
   return merged;
 }
@@ -244,14 +255,15 @@ export function isConfigured(config) {
 export function isAdminUser(config, userId) {
   if (!userId || !config?.admins?.length) return false;
   const uid = String(userId);
-  return config.admins.some((a) => String(a.id) === uid || String(a.chatId) === uid);
+  return config.admins.some((a) => String(a.id) === uid);
 }
 
 export function generatePairingCode(dataDir) {
-  const code = crypto.randomBytes(3).toString("hex").toUpperCase(); // 6 hex chars
+  const code = crypto.randomBytes(4).toString("hex").toUpperCase(); // 8 hex chars (32-bit entropy)
   const now = Date.now();
   const pairing = {
     code,
+    failedAttempts: 0,
     createdAt: new Date(now).toISOString(),
     expiresAt: new Date(now + 10 * 60 * 1000).toISOString(), // 10 min
   };
@@ -264,8 +276,26 @@ export function generatePairingCode(dataDir) {
 
 export function isPairingValid(pairing, candidateCode) {
   if (!pairing?.code || !candidateCode) return false;
+  if ((pairing.failedAttempts || 0) >= MAX_PAIRING_FAILURES) return false;
   if (Date.now() > Date.parse(pairing.expiresAt || 0)) return false;
-  return pairing.code.toUpperCase() === String(candidateCode).trim().toUpperCase();
+  const expected = Buffer.from(pairing.code.toUpperCase(), "utf8");
+  const actual = Buffer.from(String(candidateCode).trim().toUpperCase(), "utf8");
+  if (expected.length !== actual.length) return false;
+  return crypto.timingSafeEqual(expected, actual);
+}
+
+export function recordFailedPairingAttempt(dataDir) {
+  let lockedOut = false;
+  updateState(dataDir, (s) => {
+    if (!s.pairing) return s;
+    s.pairing.failedAttempts = (s.pairing.failedAttempts || 0) + 1;
+    if (s.pairing.failedAttempts >= MAX_PAIRING_FAILURES) {
+      s.pairing = null;
+      lockedOut = true;
+    }
+    return s;
+  });
+  return lockedOut;
 }
 
 export function createRouteId() {

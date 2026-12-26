@@ -75,12 +75,13 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 | Command | Action |
 | --- | --- |
-| `/chats` | Interactive picker of active Antigravity conversations |
+| `/chats` · `/join` | Interactive picker to join or switch Antigravity conversations |
+| `/leave` | Unsubscribe &amp; detach from the current conversation |
 | `/new [title]` | Start a fresh Antigravity conversation |
 | `/model [tier]` | Switch model tier (`inherit`, `flash_lite`, `flash`, `pro`) for this chat/topic |
 | `/bind [label]` | Register the current group or Forum Topic as a managed route |
 | `/status` | Live bridge health, active route, hooks status, and estimated tokens saved |
-| `/pause` / `/resume` | Pause or resume auto-replies for this chat/topic |
+| `/mute` · `/unmute` | Temporarily mute or unmute auto-replies without leaving |
 | `/ping` | Instant latency check (`0 tokens`) |
 | `/help` | Command overview |
 

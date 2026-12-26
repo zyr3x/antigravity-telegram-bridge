@@ -7,6 +7,14 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const SAFE_CONV_ID_RE = /^[a-zA-Z0-9_-]{6,80}$/;
+const SAFE_MODEL_RE = /^[a-zA-Z0-9._-]{2,64}$/;
+
+function sanitizeModel(model) {
+  if (!model || model === "inherit") return "inherit";
+  const m = String(model).trim();
+  return SAFE_MODEL_RE.test(m) ? m : "inherit";
+}
 
 export function resolveAgentApiBin() {
   const candidates = [
@@ -71,13 +79,14 @@ export async function listAntigravityConversations({ pageSize = 25 } = {}) {
 }
 
 export async function createAntigravityConversation({ prompt, title = "", model = "inherit", projectId = null }) {
+  const safeModel = sanitizeModel(model);
   // 1. Prefer agentapi CLI in sidecar contexts (automatically scoped to Antigravity sidecar project)
   const bin = resolveAgentApiBin();
   if (bin) {
     const args = ["new-conversation"];
-    if (model && model !== "inherit") args.push(`--model=${model}`);
-    if (title) args.push(`--title=${title}`);
-    args.push(prompt);
+    if (safeModel !== "inherit") args.push(`--model=${safeModel}`);
+    if (title) args.push(`--title=${String(title).replace(/[\r\n]/g, " ").slice(0, 100)}`);
+    args.push("--", String(prompt));
     try {
       const { stdout, stderr } = await execFileAsync(bin, args, {
         timeout: 20_000,
@@ -120,6 +129,10 @@ export async function createAntigravityConversation({ prompt, title = "", model 
 }
 
 export async function sendToAntigravityConversation({ conversationId, content, model = "inherit", asUser = true }) {
+  if (!SAFE_CONV_ID_RE.test(String(conversationId || ""))) {
+    return { ok: false, error: "Invalid conversationId format." };
+  }
+  const safeModel = sanitizeModel(model);
   const bin = resolveAgentApiBin();
   if (!bin) {
     return {
@@ -131,11 +144,11 @@ export async function sendToAntigravityConversation({ conversationId, content, m
   const args = ["send-message"];
   if (asUser) {
     args.push("--as-user");
-    if (model && model !== "inherit") {
-      args.push(`--model=${model}`);
+    if (safeModel !== "inherit") {
+      args.push(`--model=${safeModel}`);
     }
   }
-  args.push(conversationId, content);
+  args.push("--", String(conversationId), String(content));
 
   try {
     const { stdout, stderr } = await execFileAsync(bin, args, {
@@ -147,7 +160,7 @@ export async function sendToAntigravityConversation({ conversationId, content, m
     // If --as-user isn't permitted (non-sidecar process), retry without --as-user
     if (asUser && /as-user|sidecar|permission/i.test(String(err?.stderr || err?.message))) {
       try {
-        const retryArgs = ["send-message", conversationId, content];
+        const retryArgs = ["send-message", "--", String(conversationId), String(content)];
         const { stdout, stderr } = await execFileAsync(bin, retryArgs, {
           timeout: 20_000,
           env: process.env,

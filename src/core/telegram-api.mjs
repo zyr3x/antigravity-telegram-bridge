@@ -4,6 +4,14 @@ import path from "node:path";
 const API_BASE = "https://api.telegram.org";
 const MAX_RETRIES = 3;
 
+export function redactToken(text, token = "") {
+  let out = String(text ?? "");
+  if (token) {
+    out = out.split(token).join("[REDACTED]");
+  }
+  return out.replace(/bot\d{5,15}:[A-Za-z0-9_-]{10,}/g, "bot[REDACTED]");
+}
+
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason || new Error("Aborted"));
@@ -74,12 +82,12 @@ async function telegramRequest(token, method, body = null, options = {}) {
       }
 
       // 4xx client error — do not retry
-      return { ok: false, errorCode, error: lastError, raw: data };
+      return { ok: false, errorCode, error: redactToken(lastError, token), raw: data };
     } catch (err) {
       if (signal?.aborted) {
         return { ok: false, aborted: true, error: "Aborted" };
       }
-      lastError = err?.message || String(err);
+      lastError = redactToken(err?.message || String(err), token);
       if (attempt < MAX_RETRIES - 1) {
         await sleep(1000 * 2 ** attempt, signal);
       }
@@ -89,7 +97,7 @@ async function telegramRequest(token, method, body = null, options = {}) {
     }
   }
 
-  return { ok: false, error: lastError || "Unknown Telegram API error" };
+  return { ok: false, error: redactToken(lastError || "Unknown Telegram API error", token) };
 }
 
 export async function getMe(token) {
@@ -309,26 +317,36 @@ export async function downloadAttachment(token, msg, uploadsDir, maxSizeMb = 20)
   const rawName = info.fileName
     ? path.basename(info.fileName)
     : `${info.fileType}_${info.fileId.slice(0, 14)}${path.extname(serverPath) || ".bin"}`;
-  const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const safeName =
+    rawName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/^\.+/, "") ||
+    `${info.fileType}_${Date.now()}.bin`;
 
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  let destPath = path.join(uploadsDir, safeName);
+  const resolvedUploadsDir = path.resolve(uploadsDir);
+  fs.mkdirSync(resolvedUploadsDir, { recursive: true, mode: 0o700 });
+  let destPath = path.resolve(resolvedUploadsDir, safeName);
+  if (!destPath.startsWith(resolvedUploadsDir + path.sep)) {
+    return { ...info, error: "Blocked unsafe attachment filename" };
+  }
   let counter = 1;
   while (fs.existsSync(destPath)) {
     const ext = path.extname(safeName);
     const base = path.basename(safeName, ext);
-    destPath = path.join(uploadsDir, `${base}_${counter}${ext}`);
+    destPath = path.resolve(resolvedUploadsDir, `${base}_${counter}${ext}`);
     counter++;
   }
 
   const fileUrl = `${API_BASE}/file/bot${token}/${serverPath}`;
-  const res = await fetch(fileUrl, { signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) {
-    return { ...info, error: `Download HTTP ${res.status}` };
+  try {
+    const res = await fetch(fileUrl, { signal: AbortSignal.timeout(60_000) });
+    if (!res.ok) {
+      return { ...info, error: `Download HTTP ${res.status}` };
+    }
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.writeFileSync(destPath, buf, { mode: 0o600 });
+    return { ...info, localPath: destPath, bytes: buf.length };
+  } catch (err) {
+    return { ...info, error: redactToken(err?.message || String(err), token) };
   }
-  const buf = Buffer.from(await res.arrayBuffer());
-  fs.writeFileSync(destPath, buf);
-  return { ...info, localPath: destPath, bytes: buf.length };
 }
 
 export function buildInlineKeyboard(rows) {

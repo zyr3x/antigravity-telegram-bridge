@@ -134,6 +134,7 @@ function startLiveAutoRefresh() {
 }
 
 async function openExternal(url) {
+  if (!/^https:\/\//i.test(String(url || ""))) return;
   if (hostCaps?.openLinks) {
     try {
       await app.openLink({ url });
@@ -146,7 +147,9 @@ async function openExternal(url) {
 }
 
 async function openLocalFile(localPath) {
-  const uri = `file://${localPath.startsWith("/") ? "" : "/"}${localPath}`;
+  const norm = String(localPath || "");
+  if (!norm) return;
+  const uri = encodeURI(`file://${norm.startsWith("/") ? "" : "/"}${norm}`);
   try {
     const res = await app.request(
       {
