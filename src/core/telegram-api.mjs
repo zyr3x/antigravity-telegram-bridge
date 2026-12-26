@@ -232,6 +232,7 @@ const MEDIA_ENDPOINTS = {
   voice: { method: "sendVoice", field: "voice", mime: "audio/ogg" },
   audio: { method: "sendAudio", field: "audio", mime: "audio/mpeg" },
   video: { method: "sendVideo", field: "video", mime: "video/mp4" },
+  video_note: { method: "sendVideoNote", field: "video_note", mime: "video/mp4" },
   document: { method: "sendDocument", field: "document", mime: "application/octet-stream" },
 };
 
@@ -294,12 +295,32 @@ export function extractAttachmentInfo(msg) {
     const largest = msg.photo[msg.photo.length - 1];
     return { fileId: largest.file_id, fileType: "photo", fileName: null, fileSize: largest.file_size || 0 };
   }
-  if (msg.document) {
+  // Check animation BEFORE document because Telegram sets both on GIFs/MP4 animations
+  if (msg.animation) {
     return {
-      fileId: msg.document.file_id,
-      fileType: "document",
-      fileName: msg.document.file_name || null,
-      fileSize: msg.document.file_size || 0,
+      fileId: msg.animation.file_id,
+      fileType: "animation",
+      fileName: msg.animation.file_name || null,
+      fileSize: msg.animation.file_size || 0,
+      duration: msg.animation.duration || 0,
+    };
+  }
+  if (msg.video_note) {
+    return {
+      fileId: msg.video_note.file_id,
+      fileType: "video_note",
+      fileName: null,
+      fileSize: msg.video_note.file_size || 0,
+      duration: msg.video_note.duration || 0,
+    };
+  }
+  if (msg.video) {
+    return {
+      fileId: msg.video.file_id,
+      fileType: "video",
+      fileName: msg.video.file_name || null,
+      fileSize: msg.video.file_size || 0,
+      duration: msg.video.duration || 0,
     };
   }
   if (msg.voice) {
@@ -320,22 +341,22 @@ export function extractAttachmentInfo(msg) {
       duration: msg.audio.duration || 0,
     };
   }
-  if (msg.video) {
+  if (msg.document) {
     return {
-      fileId: msg.video.file_id,
-      fileType: "video",
-      fileName: msg.video.file_name || null,
-      fileSize: msg.video.file_size || 0,
-      duration: msg.video.duration || 0,
+      fileId: msg.document.file_id,
+      fileType: "document",
+      fileName: msg.document.file_name || null,
+      fileSize: msg.document.file_size || 0,
     };
   }
-  if (msg.video_note) {
+  // Static (.webp) and video (.webm) stickers are supported by read_file; skip Lottie (.tgs) binary
+  if (msg.sticker && !msg.sticker.is_animated) {
     return {
-      fileId: msg.video_note.file_id,
-      fileType: "video_note",
+      fileId: msg.sticker.file_id,
+      fileType: msg.sticker.is_video ? "video_sticker" : "sticker",
       fileName: null,
-      fileSize: msg.video_note.file_size || 0,
-      duration: msg.video_note.duration || 0,
+      fileSize: msg.sticker.file_size || 0,
+      emoji: msg.sticker.emoji || "",
     };
   }
   return null;
@@ -351,16 +372,30 @@ export async function downloadAttachment(token, msg, uploadsDir, maxSizeMb = 20)
 
   const fileMeta = await telegramRequest(token, "getFile", { file_id: info.fileId }, { timeoutMs: 15_000 });
   if (!fileMeta.ok || !fileMeta.result?.file_path) {
-    return { ...info, error: fileMeta.error || "getFile failed" };
+    const rawErr = String(fileMeta.error || "getFile failed");
+    const friendly = /file is too big/i.test(rawErr)
+      ? "Exceeds Telegram Bot API 20 MB limit — send a shorter clip or share a link"
+      : rawErr;
+    return { ...info, error: friendly };
   }
 
   const serverPath = fileMeta.result.file_path;
   // Normalize Telegram's `.oga` (Ogg Opus) -> `.ogg` and `.mpga` -> `.mp3`
   // so Antigravity's multimodal `read_file` audio player natively recognizes voice/audio files.
+  const defaultExtMap = {
+    voice: ".ogg",
+    audio: ".mp3",
+    video_note: ".mp4",
+    video: ".mp4",
+    animation: ".mp4",
+    photo: ".jpg",
+    sticker: ".webp",
+    video_sticker: ".webm",
+  };
   let ext = path.extname(info.fileName || serverPath || "").toLowerCase();
   if (ext === ".oga") ext = ".ogg";
   else if (ext === ".mpga") ext = ".mp3";
-  else if (!ext) ext = info.fileType === "voice" ? ".ogg" : info.fileType === "video_note" ? ".mp4" : ".bin";
+  else if (!ext) ext = defaultExtMap[info.fileType] || ".bin";
 
   const stemRaw = info.fileName
     ? path.basename(info.fileName, path.extname(info.fileName))

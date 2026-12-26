@@ -190,7 +190,7 @@ async function buildSnapshot() {
       : null;
 
   return {
-    version: "2.3.0",
+    version: "2.3.1",
     configured: isConfigured(config),
     availableModels:
       state.availableModels && state.availableModels.length > 1
@@ -322,7 +322,7 @@ function resolveTargetRoute(config, { routeId, chatId, threadId }) {
 
 const server = new McpServer({
   name: "telegram-bridge",
-  version: "2.3.0",
+  version: "2.3.1",
 });
 
 // ---------------------------------------------------------------------------
@@ -478,7 +478,10 @@ registerAppTool(
         .string()
         .optional()
         .describe("Absolute path to a voice (.ogg/.wav/.mp3), audio, video, photo, or document file to send."),
-      mediaType: z.enum(["photo", "document", "voice", "audio", "video"]).optional().default("document"),
+      mediaType: z
+        .enum(["photo", "document", "voice", "audio", "video", "video_note"])
+        .optional()
+        .default("document"),
       silent: z.boolean().optional().describe("Disable notification sound."),
     }),
     _meta: {

@@ -127,17 +127,50 @@ async function runLoop() {
     }
 
     backoffMs = 2000;
-    const updates = Array.isArray(res.result) ? res.result : [];
+    const updates = Array.isArray(res.result) ? [...res.result] : [];
     if (updates.length === 0) continue;
 
     // Advance offset immediately BEFORE processing so a crash never replays duplicates
-    const maxId = Math.max(...updates.map((u) => u.update_id));
+    let nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;
     updateState(dataDir, (s) => {
-      s.offset = Math.max(s.offset || 0, maxId + 1);
+      s.offset = Math.max(s.offset || 0, nextOffset);
       return s;
     });
 
-    for (const update of updates) {
+    // If trailing update is part of a Telegram media album (media_group_id), briefly wait 350ms
+    // to pull remaining sibling photos/files so an album becomes ONE combined agent turn!
+    const lastMsg = updates[updates.length - 1]?.message;
+    if (lastMsg?.media_group_id && !shuttingDown) {
+      await sleep(350);
+      const extra = await getUpdates(config.botToken, { offset: nextOffset, timeout: 0 }).catch(() => null);
+      if (extra?.ok && Array.isArray(extra.result) && extra.result.length > 0) {
+        updates.push(...extra.result);
+        nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;
+        updateState(dataDir, (s) => {
+          s.offset = Math.max(s.offset || 0, nextOffset);
+          return s;
+        });
+      }
+    }
+
+    // Coalesce consecutive album messages sharing (chat.id, media_group_id)
+    const coalesced = [];
+    for (const u of updates) {
+      const m = u.message;
+      const prev = coalesced[coalesced.length - 1];
+      if (
+        m?.media_group_id &&
+        prev?.message?.media_group_id === m.media_group_id &&
+        prev?.message?.chat?.id === m.chat?.id
+      ) {
+        prev._albumMessages = prev._albumMessages || [prev.message];
+        prev._albumMessages.push(m);
+      } else {
+        coalesced.push(u);
+      }
+    }
+
+    for (const update of coalesced) {
       if (shuttingDown) break;
       try {
         await processTelegramUpdate(dataDir, update);

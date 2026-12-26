@@ -989,3 +989,120 @@ test("smart-ui & router: zero-server DEFLATE URL codec, smart reply detection, d
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("rich media hardening: video_note circles (.mp4), photo albums (_albumMessages), animated .tgs stickers, and GPS locations", async () => {
+  const dir = makeTmpDir();
+  const origFetch = globalThis.fetch;
+  const origExe = process.env.ANTIGRAVITY_AGENTAPI_EXE;
+  const promptsLog = path.join(dir, "prompts.jsonl");
+  const mockExe = path.join(dir, "mock-ls");
+  fs.writeFileSync(
+    mockExe,
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+fs.appendFileSync(${JSON.stringify(promptsLog)}, JSON.stringify(process.argv.slice(2)) + "\\n");
+console.log(JSON.stringify({ response: { sendMessage: { recipientId: "11111111-2222-3333-4444-555555555555" } } }));
+`,
+    { mode: 0o755 }
+  );
+  process.env.ANTIGRAVITY_AGENTAPI_EXE = mockExe;
+
+  globalThis.fetch = async (reqUrl) => {
+    const u = String(reqUrl);
+    if (u.endsWith("/getFile")) {
+      return new Response(JSON.stringify({ ok: true, result: { file_path: "videonotes/circle_1.mp4" } }), { status: 200 });
+    }
+    if (u.includes("/file/bot")) {
+      return new Response(Buffer.from("mp4-bytes"), { status: 200 });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 999 } }), { status: 200 });
+  };
+
+  try {
+    updateConfig(dir, (c) => {
+      c.botToken = "7123456:AAHmocktoken123456";
+      c.botInfo = { id: 7123456, username: "test_bridge_bot", first_name: "TestBot" };
+      c.admins = [{ id: "555", chatId: "555", username: "alex", firstName: "Alex" }];
+      c.routes = [
+        {
+          id: "rt_1",
+          label: "DM",
+          chatId: "555",
+          threadId: null,
+          chatType: "private",
+          mode: "interactive",
+          conversationId: "11111111-2222-3333-4444-555555555555",
+          autoReply: true,
+          liveProgress: false,
+        },
+      ];
+      return c;
+    });
+
+    // 1. Video circle (video_note) downloads as .mp4 and marks session lastInputWasVoice = true
+    await processTelegramUpdate(dir, {
+      update_id: 801,
+      message: {
+        message_id: 201,
+        chat: { id: 555, type: "private" },
+        from: { id: 555, first_name: "Alex" },
+        video_note: { file_id: "DQACAgIAAxkBAA_circle", file_size: 4096, duration: 8 },
+      },
+    });
+    assert.equal(loadState(dir).sessions["11111111-2222-3333-4444-555555555555"].lastInputWasVoice, true);
+
+    // 2. Coalesced 2-photo album dispatches ONE combined prompt
+    const m1 = {
+      message_id: 202,
+      media_group_id: "alb_1",
+      chat: { id: 555, type: "private" },
+      from: { id: 555, first_name: "Alex" },
+      caption: "Compare these 2 screens",
+      photo: [{ file_id: "ph_1", file_size: 1024 }],
+    };
+    const m2 = {
+      message_id: 203,
+      media_group_id: "alb_1",
+      chat: { id: 555, type: "private" },
+      from: { id: 555, first_name: "Alex" },
+      photo: [{ file_id: "ph_2", file_size: 1024 }],
+    };
+    await processTelegramUpdate(dir, { update_id: 802, message: m1, _albumMessages: [m1, m2] });
+
+    // 3. Animated Lottie (.tgs) sticker + GPS location never crash or feed .tgs binary to read_file
+    await processTelegramUpdate(dir, {
+      update_id: 804,
+      message: {
+        message_id: 204,
+        chat: { id: 555, type: "private" },
+        from: { id: 555, first_name: "Alex" },
+        sticker: { file_id: "stk_tgs", is_animated: true, emoji: "🔥" },
+      },
+    });
+    await processTelegramUpdate(dir, {
+      update_id: 805,
+      message: {
+        message_id: 205,
+        chat: { id: 555, type: "private" },
+        from: { id: 555, first_name: "Alex" },
+        location: { latitude: 52.52, longitude: 13.405 },
+      },
+    });
+
+    const dispatched = fs
+      .readFileSync(promptsLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l).pop());
+    assert.equal(dispatched.length, 4);
+    assert.match(dispatched[0], /Telegram video circle \(video_note\)/);
+    assert.match(dispatched[1], /Telegram album \(2 files\)/);
+    assert.match(dispatched[2], /Telegram Animated Sticker 🔥/);
+    assert.match(dispatched[3], /Telegram Location: latitude=52\.52/);
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
+    else process.env.ANTIGRAVITY_AGENTAPI_EXE = origExe;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

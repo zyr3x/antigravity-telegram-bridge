@@ -1457,52 +1457,103 @@ export async function processTelegramUpdate(dataDir, update) {
     }
   }
 
-  // 5. Optional guard when user disabled incoming voice/audio input
-  if ((msg.voice || msg.audio) && config.events.acceptIncomingVoice === false && !text) {
+  // 5. Optional guard when user disabled incoming voice/audio/video_note input
+  if ((msg.voice || msg.audio || msg.video_note) && config.events.acceptIncomingVoice === false && !text) {
     recordLocalCommandStat(dataDir);
     await sendMessage(config.botToken, {
       chatId: msg.chat.id,
       threadId: msg.message_thread_id,
       replyToMessageId: msg.message_id,
-      text: "🔇 Incoming voice messages are turned off in settings. Send text or re-enable voice input in <b>Bridge for Telegram → Events</b>.",
+      text: "🔇 Incoming voice &amp; video-circle messages are turned off in settings. Send text or re-enable in <b>Bridge for Telegram → Events</b>.",
       replyMarkup: buildInlineKeyboard([[{ text: "🎙 Voice Settings", callback_data: "act:voice" }]]),
     });
     return { handled: true, ignored: "incoming_voice_disabled" };
   }
 
-  // 5b. Download any attachment (photo, document, voice, audio, video)
+  // 5b. Extract non-file Telegram rich message payloads (location, venue, contact, poll, animated sticker, forward context)
+  const extraParts = [];
+  if (msg.forward_origin) {
+    const fo = msg.forward_origin;
+    const src =
+      fo.chat?.title ||
+      fo.sender_user?.username ||
+      fo.sender_user?.first_name ||
+      fo.sender_user_name ||
+      "Telegram";
+    extraParts.push(`[Forwarded from ${src}]`);
+  }
+  if (msg.venue) {
+    extraParts.push(
+      `[Telegram Venue: "${msg.venue.title}" — ${msg.venue.address || ""} (${msg.venue.location?.latitude}, ${msg.venue.location?.longitude})]`
+    );
+  } else if (msg.location) {
+    extraParts.push(`[Telegram Location: latitude=${msg.location.latitude}, longitude=${msg.location.longitude}]`);
+  }
+  if (msg.contact) {
+    const cname = [msg.contact.first_name, msg.contact.last_name].filter(Boolean).join(" ");
+    extraParts.push(`[Telegram Contact: ${cname || "Contact"}, phone=${msg.contact.phone_number}]`);
+  }
+  if (msg.poll) {
+    const opts = (msg.poll.options || []).map((o) => o.text).join(" | ");
+    extraParts.push(`[Telegram Poll: "${msg.poll.question}" — Options: ${opts}]`);
+  }
+  if (msg.sticker && msg.sticker.is_animated) {
+    extraParts.push(`[Telegram Animated Sticker ${msg.sticker.emoji || ""}]`.trim());
+  }
+
+  // 5c. Download attachments (supports single message OR coalesced multi-file album!)
   const { uploadsDir: defaultUploads } = getDataPaths(dataDir);
   const uploadsDir = config.uploadsDir || defaultUploads;
-  const attachment = await downloadAttachment(
-    config.botToken,
-    msg,
-    uploadsDir,
-    config.events.maxFileSizeMb || 20
-  );
+  const maxMb = config.events.maxFileSizeMb || 20;
+  const albumMsgs =
+    Array.isArray(update._albumMessages) && update._albumMessages.length > 1
+      ? update._albumMessages
+      : [msg];
 
-  let prompt = text;
-  const isVoiceOrAudio =
-    attachment?.fileType === "voice" ||
-    attachment?.fileType === "audio" ||
-    attachment?.fileType === "video_note";
-  if (attachment?.localPath) {
-    const durTag = attachment.duration ? ` (${attachment.duration}s)` : "";
-    const note = isVoiceOrAudio
-      ? `[Telegram ${attachment.fileType}${durTag} saved at: ${attachment.localPath} — listen to this audio file using read_file to hear the user's spoken request and answer it. You may also send a spoken voice reply with telegram_send(ttsText: "...") or mediaType: "voice".]`
-      : `[Attached ${attachment.fileType} saved at: ${attachment.localPath}]`;
+  if (albumMsgs.length > 1) {
+    const combinedCaption = albumMsgs
+      .map((m) => (m.text || m.caption || "").trim())
+      .filter(Boolean)
+      .join("\n");
+    if (combinedCaption) text = combinedCaption;
+  }
+
+  const downloaded = [];
+  const skippedOrErrors = [];
+  for (const m of albumMsgs) {
+    const att = await downloadAttachment(config.botToken, m, uploadsDir, maxMb);
+    if (!att) continue;
+    if (att.localPath) downloaded.push(att);
+    else if (att.skipped) skippedOrErrors.push(`skipped: ${att.reason}`);
+    else if (att.error) skippedOrErrors.push(`${att.fileType || "file"}: ${att.error}`);
+  }
+
+  const attachment = downloaded[0] || null;
+  let prompt = [extraParts.join("\n"), text].filter(Boolean).join("\n");
+
+  if (downloaded.length === 1) {
+    const att = downloaded[0];
+    const durTag = att.duration ? ` (${att.duration}s)` : "";
+    let note;
+    if (att.fileType === "video_note") {
+      note = `[Telegram video circle (video_note)${durTag} saved at: ${att.localPath} — inspect both video frames and spoken audio using read_file and respond to the user.]`;
+    } else if (att.fileType === "voice" || att.fileType === "audio") {
+      note = `[Telegram ${att.fileType}${durTag} saved at: ${att.localPath} — listen to this audio file using read_file to hear the user's spoken request and answer it. You may also send a spoken voice reply with telegram_send(ttsText: "...") or mediaType: "voice".]`;
+    } else {
+      note = `[Attached ${att.fileType}${durTag} saved at: ${att.localPath}]`;
+    }
     prompt = prompt ? `${prompt}\n\n${note}` : note;
-  } else if (attachment?.skipped) {
+  } else if (downloaded.length > 1) {
+    const listLines = downloaded.map((a, idx) => `- #${idx + 1} (${a.fileType}): ${a.localPath}`).join("\n");
+    const note = `[Telegram album (${downloaded.length} files) saved locally — inspect with read_file:]\n${listLines}`;
+    prompt = prompt ? `${prompt}\n\n${note}` : note;
+  }
+
+  if (skippedOrErrors.length > 0) {
     await sendMessage(config.botToken, {
       chatId: msg.chat.id,
       threadId: msg.message_thread_id,
-      text: `⚠️ Attachment skipped (${escapeHtml(attachment.reason)}).`,
-    });
-    if (!prompt) return { handled: true };
-  } else if (attachment?.error) {
-    await sendMessage(config.botToken, {
-      chatId: msg.chat.id,
-      threadId: msg.message_thread_id,
-      text: `⚠️ Could not download ${escapeHtml(attachment.fileType || "attachment")}: <code>${escapeHtml(attachment.error)}</code>`,
+      text: `⚠️ Attachment notice: <code>${escapeHtml(skippedOrErrors.join("; "))}</code>`,
     });
     if (!prompt) return { handled: true };
   }
@@ -1517,10 +1568,10 @@ export async function processTelegramUpdate(dataDir, update) {
     routeId: route.id,
     routeLabel: route.label,
     fromName: msg.from?.username ? `@${msg.from.username}` : msg.from?.first_name || "Admin",
-    text: text || "",
+    text: text || extraParts.join(" ") || "",
     attachment: attachment?.localPath
       ? {
-          fileType: attachment.fileType,
+          fileType: downloaded.length > 1 ? `album (${downloaded.length})` : attachment.fileType,
           fileName: attachment.fileName || path.basename(attachment.localPath),
           localPath: attachment.localPath,
           bytes: attachment.bytes || 0,
@@ -1570,6 +1621,9 @@ export async function processTelegramUpdate(dataDir, update) {
 
   // 7. Dispatch to Antigravity conversation (0 polling tokens!)
   return dispatchPromptToAgent(dataDir, loadConfig(dataDir), effectiveRoute, msg, prompt, {
-    isVoiceInput: attachment?.fileType === "voice" || attachment?.fileType === "audio",
+    isVoiceInput:
+      attachment?.fileType === "voice" ||
+      attachment?.fileType === "audio" ||
+      attachment?.fileType === "video_note",
   });
 }
