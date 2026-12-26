@@ -1153,6 +1153,18 @@ function renderEventsConfig() {
         (v) => savePatch({ events: { autoReplyOnStop: v } })
       ),
       makeToggle(
+        "Smart action buttons on Plans, Questions & Changes",
+        "Auto-attaches Proceed / Revise buttons on Plans, Option A–D chips on questions, and interactive Git Diff viewers (0 LLM tokens).",
+        ev.smartActionButtons !== false,
+        (v) => savePatch({ events: { smartActionButtons: v } })
+      ),
+      makeToggle(
+        "Single-message paginated reader for long replies",
+        "Replaces multi-message walls of text with one flip-page Telegram card (◀ Prev · Next ▶ + Full .md download).",
+        ev.paginatedReplies !== false,
+        (v) => savePatch({ events: { paginatedReplies: v } })
+      ),
+      makeToggle(
         "Live tool progress indicator (PreToolUse hook)",
         "Edits a single status message in place while the agent runs commands or edits files.",
         ev.liveProgress,

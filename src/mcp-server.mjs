@@ -23,6 +23,13 @@ import {
   splitMarkdownForTelegram,
 } from "./core/formatter.mjs";
 import { resolveDataDir } from "./core/paths.mjs";
+import {
+  MAX_WEBAPP_URL_LEN,
+  buildViewerUrl,
+  collectWorkspaceGitDiff,
+  parseUnifiedDiffFiles,
+  renderWidgetTelegramPreview,
+} from "./core/smart-ui.mjs";
 import { BOT_COMMANDS, processTelegramUpdate } from "./core/router.mjs";
 import {
   acquirePollerLock,
@@ -48,11 +55,12 @@ import {
   createForumTopic,
   getMe,
   getUpdates,
+  sendBufferDocument,
   sendMedia,
   sendMessage,
   setMyCommands,
 } from "./core/telegram-api.mjs";
-import { DASHBOARD_HTML, STATUS_CARD_HTML } from "./ui/generated-html.mjs";
+import { DASHBOARD_HTML, STATUS_CARD_HTML, VIEWER_HTML } from "./ui/generated-html.mjs";
 
 const DASHBOARD_URI = "ui://telegram-bridge/dashboard.html";
 const CARD_URI = "ui://telegram-bridge/status-card.html";
@@ -175,7 +183,7 @@ async function buildSnapshot() {
       : null;
 
   return {
-    version: "2.0.1",
+    version: "2.1.0",
     configured: isConfigured(config),
     availableModels:
       state.availableModels && state.availableModels.length > 1
@@ -303,7 +311,7 @@ function resolveTargetRoute(config, { routeId, chatId, threadId }) {
 
 const server = new McpServer({
   name: "telegram-bridge",
-  version: "2.0.0",
+  version: "2.1.0",
 });
 
 // ---------------------------------------------------------------------------
@@ -832,6 +840,197 @@ server.registerTool(
     }
 
     return { content: [{ type: "text", text: "Unknown action." }] };
+  }
+);
+
+// ---------------------------------------------------------------------------
+// Model-Visible Tool 5: telegram_ui (Zero-Server Interactive Telegram Mini App Views)
+// ---------------------------------------------------------------------------
+
+registerAppTool(
+  server,
+  "telegram_ui",
+  {
+    title: "Send Interactive Telegram UI",
+    description:
+      "Send a rich interactive UI view (sortable/searchable table, bar chart, syntax-highlighted git diff viewer, filterable cards, or interactive parameter form) that opens natively inside Telegram with zero backend servers.",
+    inputSchema: z.object({
+      kind: z.enum(["table", "chart", "diff", "cards", "form"]).describe("Interactive widget type."),
+      title: z.string().describe("Header title shown on the card and inside the Interactive View."),
+      summary: z.string().optional().describe("Optional 1-line subtitle."),
+      data: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          "Widget data: table={columns:string[], rows:any[][]}; chart={items:{label,value,displayValue?}[]}; diff={patch?:string, files?:{name,additions,deletions,lines}[]}; cards={items:{title,body?,badge?,group?}[]}; form={fields:{name,label?,type?:'text'|'number'|'boolean'|'select',options?:string[],default?:any}[], submitLabel?:string}."
+        ),
+      gitDiffCwd: z
+        .string()
+        .optional()
+        .describe("For kind='diff': workspace path to collect git diff locally at 0 output tokens."),
+      buttonLabel: z.string().optional().default("✨ Open Interactive UI"),
+      routeId: z.string().optional(),
+      chatId: z.string().optional(),
+      threadId: z.number().int().optional(),
+      silent: z.boolean().optional(),
+    }),
+    _meta: {
+      ui: { resourceUri: CARD_URI },
+    },
+  },
+  async (args) => {
+    const config = loadConfig(dataDir);
+    if (!isConfigured(config)) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: "Bridge for Telegram is not configured." }],
+        structuredContent: { ok: false, unconfigured: true },
+      };
+    }
+
+    const target = resolveTargetRoute(config, args);
+    if (!target) {
+      return { isError: true, content: [{ type: "text", text: "No Telegram route found." }] };
+    }
+
+    let widgetData = args.data ? { ...args.data } : {};
+    let title = args.title;
+    let summary = args.summary || "";
+
+    if (args.kind === "diff") {
+      if (args.gitDiffCwd) {
+        const collected = collectWorkspaceGitDiff(args.gitDiffCwd);
+        if (!collected || collected.files.length === 0) {
+          return {
+            content: [{ type: "text", text: "No git changes found in the specified workspace." }],
+            structuredContent: { kind: "send", ok: false, error: "No git diff found" },
+          };
+        }
+        widgetData = { files: collected.files };
+        if (!summary) summary = `${collected.label} · ${collected.files.length} file(s)`;
+      } else if (typeof widgetData.patch === "string" && !Array.isArray(widgetData.files)) {
+        widgetData.files = parseUnifiedDiffFiles(widgetData.patch);
+        delete widgetData.patch;
+      }
+    }
+
+    const convId = process.env.ANTIGRAVITY_CONVERSATION_ID || null;
+    let formId = null;
+    if (args.kind === "form") {
+      formId = crypto.randomBytes(3).toString("hex");
+      updateState(dataDir, (s) => {
+        s.pendingForms[formId] = {
+          id: formId,
+          conversationId: convId,
+          chatId: target.chatId,
+          threadId: target.threadId,
+          title,
+          fields: Array.isArray(widgetData.fields) ? widgetData.fields : [],
+          status: "pending",
+          values: null,
+          createdAt: new Date().toISOString(),
+        };
+        return s;
+      });
+    }
+
+    const payloadObj = {
+      v: 1,
+      kind: args.kind,
+      title,
+      summary,
+      formId,
+      botUsername: config.botInfo?.username || "",
+      data: widgetData,
+    };
+
+    const previewHtml = renderWidgetTelegramPreview(payloadObj);
+    const viewerUrl = buildViewerUrl(payloadObj);
+    const silent = args.silent ?? isQuietHours(config);
+    // Telegram allows web_app inline buttons only in 1:1 private chats; groups/topics use seamless URL launch
+    const isPrivateDm = !String(target.chatId).startsWith("-") && target.threadId == null;
+
+    let res;
+    let deliveryMode = "mini_app";
+
+    if (viewerUrl.length <= MAX_WEBAPP_URL_LEN) {
+      const btnText = args.buttonLabel || "✨ Open Interactive UI";
+      const btn = isPrivateDm ? { text: btnText, web_app: { url: viewerUrl } } : { text: btnText, url: viewerUrl };
+      res = await sendMessage(config.botToken, {
+        chatId: target.chatId,
+        threadId: target.threadId,
+        text: previewHtml,
+        disableNotification: silent,
+        replyMarkup: buildInlineKeyboard([[btn]]),
+      });
+    } else {
+      // Fallback for huge payloads (>7.5 KB compressed): self-contained standalone HTML attachment
+      deliveryMode = "standalone_html";
+      const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
+      const standaloneHtml = VIEWER_HTML.replace(
+        "/* __INLINE_PAYLOAD_SLOT__ */",
+        () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+      );
+      res = await sendBufferDocument(config.botToken, {
+        chatId: target.chatId,
+        threadId: target.threadId,
+        buffer: Buffer.from(standaloneHtml, "utf8"),
+        fileName: `${args.kind}_${Date.now()}.html`,
+        mimeType: "text/html;charset=utf-8",
+        caption: previewHtml,
+        disableNotification: silent,
+      });
+    }
+
+    if (!res.ok) {
+      return {
+        isError: true,
+        content: [{ type: "text", text: `Failed to send interactive UI: ${res.error}` }],
+        structuredContent: { kind: "send", ok: false, error: res.error },
+      };
+    }
+
+    const msgId = res.result?.message_id;
+    updateState(dataDir, (s) => {
+      s.stats.messagesOut += 1;
+      if (convId && msgId) {
+        s.messageMap[`${target.chatId}:${msgId}`] = {
+          conversationId: convId,
+          routeId: target.routeId,
+          threadId: target.threadId,
+          ts: Date.now(),
+        };
+      }
+      return s;
+    });
+
+    appendEvent(dataDir, {
+      kind: `ui_${args.kind}_sent`,
+      direction: "out",
+      chatId: target.chatId,
+      threadId: target.threadId,
+      routeId: target.routeId,
+      conversationId: convId,
+      summary: `${args.kind.toUpperCase()}: ${title}`,
+    });
+
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Sent interactive ${args.kind} UI "${title}" to ${target.label} (${deliveryMode}, message_id: ${msgId}).`,
+        },
+      ],
+      structuredContent: {
+        kind: "send",
+        ok: true,
+        targetLabel: target.label,
+        chatId: target.chatId,
+        threadId: target.threadId,
+        messageIds: msgId ? [msgId] : [],
+        preview: `[Interactive ${args.kind.toUpperCase()}] ${title}${summary ? ` — ${summary}` : ""}`,
+      },
+    };
   }
 );
 

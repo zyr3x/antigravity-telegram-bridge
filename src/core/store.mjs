@@ -8,6 +8,8 @@ const MAX_MESSAGE_MAP = 500;
 const MAX_SESSIONS = 100;
 const MAX_INBOX = 60;
 const MAX_PENDING_ASKS = 50;
+const MAX_DECKS = 40;
+const MAX_PENDING_FORMS = 40;
 const MAX_PAIRING_FAILURES = 5;
 
 export function createDefaultConfig() {
@@ -24,6 +26,8 @@ export function createDefaultConfig() {
       autoReplyOnStop: true,
       liveProgress: true,
       errorAlerts: true,
+      smartActionButtons: true,
+      paginatedReplies: true,
       notifyAllCompletions: false,
       notifyAllErrors: false,
       silentInfo: true,
@@ -48,6 +52,8 @@ export function createDefaultState() {
     messageMap: {}, // "chatId:messageId" -> { conversationId, routeId, threadId, ts }
     inbox: [], // recent captured Telegram messages/files for 1-click Attach-to-Prompt
     pendingAsks: {}, // askId -> { id, chatId, threadId, question, options, status, answer, answeredBy, createdAt, answeredAt }
+    decks: {}, // deckId -> { id, conversationId, chatId, threadId, pages, rawMarkdown, cwd, smart, createdAt }
+    pendingForms: {}, // formId -> { id, conversationId, chatId, threadId, title, fields, status, values, createdAt }
     availableModels: null, // cached [{ value, label }] from `agy models`
     modelsUpdatedAt: null,
     stats: {
@@ -99,6 +105,8 @@ function deepMergeState(raw) {
     messageMap: raw.messageMap && typeof raw.messageMap === "object" ? raw.messageMap : {},
     inbox: Array.isArray(raw.inbox) ? raw.inbox : [],
     pendingAsks: raw.pendingAsks && typeof raw.pendingAsks === "object" ? raw.pendingAsks : {},
+    decks: raw.decks && typeof raw.decks === "object" ? raw.decks : {},
+    pendingForms: raw.pendingForms && typeof raw.pendingForms === "object" ? raw.pendingForms : {},
     availableModels: Array.isArray(raw.availableModels) ? raw.availableModels : null,
     modelsUpdatedAt: raw.modelsUpdatedAt || null,
     stats: { ...def.stats, ...(raw.stats || {}) },
@@ -177,6 +185,23 @@ export function saveState(dataDir, state) {
       String(b[1]?.createdAt || "").localeCompare(String(a[1]?.createdAt || ""))
     );
     merged.pendingAsks = Object.fromEntries(askEntries.slice(0, MAX_PENDING_ASKS));
+  }
+
+  // Prune decks & pendingForms
+  const deckEntries = Object.entries(merged.decks);
+  if (deckEntries.length > MAX_DECKS) {
+    deckEntries.sort((a, b) =>
+      String(b[1]?.createdAt || "").localeCompare(String(a[1]?.createdAt || ""))
+    );
+    merged.decks = Object.fromEntries(deckEntries.slice(0, MAX_DECKS));
+  }
+
+  const formEntries = Object.entries(merged.pendingForms);
+  if (formEntries.length > MAX_PENDING_FORMS) {
+    formEntries.sort((a, b) =>
+      String(b[1]?.createdAt || "").localeCompare(String(a[1]?.createdAt || ""))
+    );
+    merged.pendingForms = Object.fromEntries(formEntries.slice(0, MAX_PENDING_FORMS));
   }
 
   atomicWriteJson(statePath, merged, 0o600);

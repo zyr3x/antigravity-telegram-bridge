@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import crypto from "node:crypto";
 import path from "node:path";
 import { escapeHtml, splitMarkdownForTelegram } from "./core/formatter.mjs";
 import { resolveDataDir } from "./core/paths.mjs";
+import { analyzeAssistantReply, buildDeckKeyboard } from "./core/smart-ui.mjs";
 import {
   appendEvent,
   findRouteForConversation,
@@ -230,6 +232,7 @@ async function handleStop(dataDir, payload) {
   }
 
   let chunks = [];
+  let rawMarkdown = "";
   if (isError) {
     const errDetail = payload.error || turn?.error || payload.terminationReason || "Execution error";
     chunks = [
@@ -238,23 +241,52 @@ async function handleStop(dataDir, payload) {
     ];
   } else if (turn?.content) {
     const header = !route && session.title ? `**✅ ${session.title}**\n\n` : "";
-    chunks = splitMarkdownForTelegram(`${header}${turn.content}`);
+    rawMarkdown = `${header}${turn.content}`;
+    chunks = splitMarkdownForTelegram(rawMarkdown);
   } else if (session.progressMessageId) {
     chunks = ["✅ Done."];
   } else {
     return {};
   }
 
+  const cwd = payload.cwd || session.cwd || "";
+  const smartEnabled = !isError && config.events.smartActionButtons !== false;
+  const paginateEnabled = !isError && config.events.paginatedReplies !== false;
+  const smart = smartEnabled && rawMarkdown ? analyzeAssistantReply(rawMarkdown, { hasCwd: Boolean(cwd) }) : null;
+
+  let deck = null;
+  let firstMarkup = null;
+  if (!isError && ((paginateEnabled && chunks.length > 1) || (smart && smart.kind !== "plain"))) {
+    const deckId = crypto.randomBytes(4).toString("hex");
+    deck = {
+      id: deckId,
+      conversationId: convId,
+      chatId: target.chatId,
+      threadId: target.threadId,
+      pages: paginateEnabled ? chunks : [chunks[0]],
+      rawMarkdown,
+      cwd,
+      smart,
+      createdAt: new Date().toISOString(),
+    };
+    firstMarkup = buildDeckKeyboard(deck, 0);
+    if (paginateEnabled && chunks.length > 1) {
+      // Deliver as a single interactive paginated card instead of flooding N separate messages
+      chunks = [chunks[0]];
+    }
+  }
+
   const silent = isQuietHours(config) || (!isError && config.events.silentInfo && !route);
   const sentIds = [];
 
-  // Replace progress message cleanly when single chunk fits, otherwise delete progress & send chunks
+  // Replace progress message cleanly when single chunk/card fits, otherwise delete progress & send chunks
   if (session.progressMessageId && session.progressChatId === target.chatId) {
     if (chunks.length === 1) {
       const edited = await editMessageText(config.botToken, {
         chatId: target.chatId,
         messageId: session.progressMessageId,
         text: chunks[0],
+        replyMarkup: firstMarkup,
       });
       if (edited.ok) {
         sentIds.push(session.progressMessageId);
@@ -269,20 +301,25 @@ async function handleStop(dataDir, payload) {
   }
 
   for (let i = 0; i < chunks.length; i++) {
+    const isLast = i === chunks.length - 1;
     const sent = await sendMessage(config.botToken, {
       chatId: target.chatId,
       threadId: target.threadId,
       text: chunks[i],
       disableNotification: silent || i > 0,
       replyToMessageId: i === 0 ? session.replyToMessageId || null : null,
+      replyMarkup: isLast ? firstMarkup : null,
     });
     if (sent.ok && sent.result?.message_id) {
       sentIds.push(sent.result.message_id);
     }
   }
 
-  // Record message IDs -> conversationId for Reply-to-Route!
+  // Record message IDs -> conversationId for Reply-to-Route (and persist interactive deck if created)
   updateState(dataDir, (s) => {
+    if (deck) {
+      s.decks[deck.id] = deck;
+    }
     s.stats.messagesOut += sentIds.length;
     s.stats.hookDeliveries += 1;
     s.stats.estimatedTokensSaved += HOOK_TOKENS_SAVED;

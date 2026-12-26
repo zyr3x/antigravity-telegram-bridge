@@ -8,6 +8,14 @@ import {
 import { escapeHtml } from "./formatter.mjs";
 import { getDataPaths } from "./paths.mjs";
 import {
+  MAX_WEBAPP_URL_LEN,
+  buildDeckKeyboard,
+  buildViewerUrl,
+  collectWorkspaceGitDiff,
+  decodeCompactFormSubmission,
+  renderWidgetTelegramPreview,
+} from "./smart-ui.mjs";
+import {
   appendEvent,
   createRouteId,
   findRouteForTelegram,
@@ -24,6 +32,7 @@ import {
   buildInlineKeyboard,
   downloadAttachment,
   editMessageText,
+  sendBufferDocument,
   sendChatAction,
   sendMessage,
   setMyCommands,
@@ -296,7 +305,7 @@ async function sendStatusMessage(dataDir, config, chatId, threadId, route) {
     : "<i>auto (new on next message)</i>";
 
   const text = [
-    `<b>🔗 Telegram Bridge v2.0</b>`,
+    `<b>🔗 Bridge for Telegram v2.1</b>`,
     ``,
     `• <b>Bot:</b> ${escapeHtml(botTag)}`,
     `• <b>Route:</b> ${escapeHtml(route?.label || chatId)} (${route?.autoReply ? "🟢 active" : "⏸ paused"})`,
@@ -714,6 +723,163 @@ async function handleCallbackQuery(dataDir, config, cbq) {
     return { handled: true };
   }
 
+  // Smart UI deck & zero-token interactive reply callbacks: sui:<op>:<deckId>[:<arg>]
+  if (data.startsWith("sui:")) {
+    const [, op, deckId, extra] = data.split(":");
+    const deck = loadState(dataDir).decks?.[deckId];
+    if (!deck) {
+      await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Card expired" });
+      return { handled: true };
+    }
+
+    if (op === "noop") {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: `Page (total ${deck.pages?.length || 1}) — use ◀ / ▶ to flip`,
+      });
+      return { handled: true };
+    }
+
+    if (op === "pg") {
+      recordLocalCommandStat(dataDir);
+      const pageIdx = Math.max(0, Math.min((deck.pages?.length || 1) - 1, Number(extra) || 0));
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: `Page ${pageIdx + 1} / ${deck.pages.length}`,
+      });
+      if (msg.message_id) {
+        await editMessageText(config.botToken, {
+          chatId,
+          messageId: msg.message_id,
+          text: deck.pages[pageIdx],
+          replyMarkup: buildDeckKeyboard(deck, pageIdx),
+        });
+      }
+      return { handled: true };
+    }
+
+    if (op === "dl") {
+      recordLocalCommandStat(dataDir);
+      await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Sending .md file…" });
+      await sendBufferDocument(config.botToken, {
+        chatId,
+        threadId,
+        buffer: Buffer.from(deck.rawMarkdown || "", "utf8"),
+        fileName: `response_${deck.id}.md`,
+        mimeType: "text/markdown;charset=utf-8",
+        caption: `📄 Full response (<code>${escapeHtml(deck.conversationId?.slice(0, 8) || "session")}</code>)`,
+      });
+      return { handled: true };
+    }
+
+    if (op === "diff") {
+      recordLocalCommandStat(dataDir);
+      const diffData = collectWorkspaceGitDiff(deck.cwd);
+      if (!diffData || diffData.files.length === 0) {
+        await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "No git diff found" });
+        return { handled: true };
+      }
+      await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Opening interactive diff…" });
+      const spec = {
+        kind: "diff",
+        title: diffData.label,
+        summary: `${diffData.files.length} file(s) changed`,
+        data: { files: diffData.files },
+      };
+      const viewerUrl = buildViewerUrl(spec);
+      const isPrivateDm = !String(chatId).startsWith("-") && threadId == null;
+      if (viewerUrl.length <= MAX_WEBAPP_URL_LEN) {
+        const btn = isPrivateDm
+          ? { text: "✨ Open Interactive Diff", web_app: { url: viewerUrl } }
+          : { text: "✨ Open Interactive Diff", url: viewerUrl };
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text: renderWidgetTelegramPreview(spec),
+          replyMarkup: buildInlineKeyboard([[btn]]),
+        });
+      } else {
+        await sendBufferDocument(config.botToken, {
+          chatId,
+          threadId,
+          buffer: Buffer.from(diffData.patch, "utf8"),
+          fileName: `changes_${deck.id}.diff`,
+          caption: renderWidgetTelegramPreview(spec),
+        });
+      }
+      return { handled: true };
+    }
+
+    if (op === "plan_ok") {
+      await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Approved — proceeding!" });
+      const targetRoute = route || {
+        id: createRouteId(),
+        label: `Chat ${chatId}`,
+        chatId,
+        threadId,
+        mode: "interactive",
+        conversationId: deck.conversationId,
+        model: config.defaultModel || "inherit",
+        autoReply: true,
+        liveProgress: config.events.liveProgress !== false,
+      };
+      await dispatchPromptToAgent(
+        dataDir,
+        config,
+        { ...targetRoute, conversationId: deck.conversationId || targetRoute.conversationId },
+        msg,
+        "Proceed with the plan."
+      );
+      return { handled: true };
+    }
+
+    if (op === "plan_rev") {
+      recordLocalCommandStat(dataDir);
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Reply with your changes",
+      });
+      await sendMessage(config.botToken, {
+        chatId,
+        threadId,
+        replyToMessageId: msg.message_id || null,
+        text: "✏️ Reply to this message with what you want adjusted in the plan.",
+      });
+      return { handled: true };
+    }
+
+    if (op === "opt") {
+      const opt = deck.smart?.options?.[Number(extra) || 0];
+      if (!opt) {
+        await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Option unavailable" });
+        return { handled: true };
+      }
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: `Selected: ${opt.buttonText}`,
+      });
+      const targetRoute = route || {
+        id: createRouteId(),
+        label: `Chat ${chatId}`,
+        chatId,
+        threadId,
+        mode: "interactive",
+        conversationId: deck.conversationId,
+        model: config.defaultModel || "inherit",
+        autoReply: true,
+        liveProgress: config.events.liveProgress !== false,
+      };
+      await dispatchPromptToAgent(
+        dataDir,
+        config,
+        { ...targetRoute, conversationId: deck.conversationId || targetRoute.conversationId },
+        msg,
+        opt.replyValue
+      );
+      return { handled: true };
+    }
+  }
+
   // Human-in-the-loop telegram_ask decision button: ask:<askId>:<idx>
   if (data.startsWith("ask:")) {
     const [, askId, optIdxRaw] = data.split(":");
@@ -963,6 +1129,60 @@ export async function processTelegramUpdate(dataDir, update) {
 
   // 3. Ensure route exists (auto-discovers DM, groups, and Forum Topics!)
   const route = ensureRoute(dataDir, msg);
+
+  // 3b. Handle zero-server Mini App form submissions (/start ui_<formId>_<b64> or /form_<formId> <json>)
+  if (parsedCmd) {
+    let formId = null;
+    let submittedObj = null;
+
+    if (parsedCmd.cmd === "start" && /^ui_([a-zA-Z0-9]+)_([A-Za-z0-9_-]+)$/.test(parsedCmd.arg)) {
+      const [, fid, b64] = parsedCmd.arg.match(/^ui_([a-zA-Z0-9]+)_([A-Za-z0-9_-]+)$/);
+      formId = fid;
+      const arr = decodeCompactFormSubmission(b64);
+      const pending = loadState(dataDir).pendingForms?.[fid];
+      if (Array.isArray(arr) && pending?.fields) {
+        submittedObj = Object.fromEntries(
+          pending.fields.map((f, idx) => [f.name || f.label || `field_${idx}`, arr[idx]])
+        );
+      } else if (arr && typeof arr === "object") {
+        submittedObj = arr;
+      }
+    } else if (/^form_([a-zA-Z0-9]+)$/.test(parsedCmd.cmd) && parsedCmd.arg) {
+      formId = parsedCmd.cmd.slice(5);
+      try {
+        submittedObj = JSON.parse(parsedCmd.arg);
+      } catch {
+        submittedObj = { raw: parsedCmd.arg };
+      }
+    }
+
+    if (formId && submittedObj) {
+      const pending = loadState(dataDir).pendingForms?.[formId];
+      updateState(dataDir, (s) => {
+        if (s.pendingForms?.[formId]) {
+          s.pendingForms[formId].status = "submitted";
+          s.pendingForms[formId].values = submittedObj;
+        }
+        s.stats.localCommandsHandled += 1;
+        return s;
+      });
+      await sendMessage(config.botToken, {
+        chatId: msg.chat.id,
+        threadId: msg.message_thread_id,
+        text:
+          `✅ <b>Form submitted:</b> ${escapeHtml(pending?.title || formId)}\n` +
+          `<pre><code>${escapeHtml(JSON.stringify(submittedObj, null, 2))}</code></pre>`,
+      });
+      const targetConv = pending?.conversationId || route.conversationId;
+      return dispatchPromptToAgent(
+        dataDir,
+        loadConfig(dataDir),
+        { ...route, conversationId: targetConv },
+        msg,
+        `[Telegram Interactive Form "${pending?.title || formId}" submitted]:\n${JSON.stringify(submittedObj, null, 2)}`
+      );
+    }
+  }
 
   // 4. Handle zero-token local slash commands
   if (parsedCmd) {

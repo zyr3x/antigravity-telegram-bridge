@@ -26,11 +26,20 @@ import {
   readPollerLock,
   releasePollerLock,
   updateConfig,
+  updateState,
 } from "../src/core/store.mjs";
 import { extractLastAssistantTurn } from "../src/core/transcript.mjs";
 import { processTelegramUpdate } from "../src/core/router.mjs";
 import { redactToken } from "../src/core/telegram-api.mjs";
 import { parseAgyModelsOutput } from "../src/core/agentapi.mjs";
+import {
+  analyzeAssistantReply,
+  buildDeckKeyboard,
+  buildViewerUrl,
+  decodeUiFragment,
+  encodeUiFragment,
+  parseUnifiedDiffFiles,
+} from "../src/core/smart-ui.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -260,7 +269,7 @@ test("mcp-server: stdio MCP protocol exposes 5 tools (1 app-only) and 2 valid ui
     const toolsRes = await rpc(2, "tools/list");
     const tools = toolsRes.result.tools;
     const names = tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ["open_dashboard", "telegram_ask", "telegram_routes", "telegram_send", "ui_action"]);
+    assert.deepEqual(names, ["open_dashboard", "telegram_ask", "telegram_routes", "telegram_send", "telegram_ui", "ui_action"]);
 
     const dashTool = tools.find((t) => t.name === "open_dashboard");
     assert.equal(dashTool._meta.ui.resourceUri, "ui://telegram-bridge/dashboard.html");
@@ -512,4 +521,169 @@ test("agentapi: parses live agy models CLI output cleanly including spinner fram
   assert.deepEqual(parsed[1], { value: "gemini-4-neon-high", label: "Gemini Neon (High)" });
   assert.deepEqual(parsed[2], { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" });
   assert.deepEqual(parsed[3], { value: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" });
+});
+
+test("smart-ui & router: zero-server DEFLATE URL codec, smart reply detection, deck pagination, and Mini App form return", async () => {
+  // 1. Round-trip DEFLATE + base64url #p=... codec
+  const payload = {
+    kind: "table",
+    title: "Service Latency",
+    data: {
+      columns: ["Service", "P95 ms"],
+      rows: [
+        ["auth-api", 18],
+        ["billing-worker", 42],
+      ],
+    },
+  };
+  const encoded = encodeUiFragment(payload);
+  assert.deepEqual(decodeUiFragment(encoded), payload);
+  const url = buildViewerUrl(payload);
+  assert.ok(url.includes("#p="), "Viewer URL must place compressed payload in #hash fragment");
+
+  // 2. Smart reply pattern detection (Plan, Clarify options, Change with Git Diff)
+  const planCheck = analyzeAssistantReply("## 📋 PLAN: Upgrade Router\n- Step 1\n- Step 2");
+  assert.equal(planCheck.kind, "plan");
+  assert.equal(planCheck.isPlan, true);
+
+  const clarifyCheck = analyzeAssistantReply(
+    "## ❓ CLARIFY\n- **Option A:** Keep SQLite local\n- **Option B:** Use Postgres pool"
+  );
+  assert.equal(clarifyCheck.kind, "clarify");
+  assert.equal(clarifyCheck.options.length, 2);
+  assert.match(clarifyCheck.options[0].buttonText, /^Option A:/);
+
+  const changeCheck = analyzeAssistantReply("## 📝 CHANGE\n**Files:**\n- router.mjs", { hasCwd: true });
+  assert.equal(changeCheck.isChange, true);
+
+  // 3. Deck inline keyboard builder (pagination + Plan + Diff + .md download)
+  const deck = {
+    id: "dk99",
+    pages: ["<b>Page 1</b>", "<b>Page 2</b>"],
+    rawMarkdown: "# Full Doc",
+    cwd: "/tmp/repo",
+    smart: { isPlan: true, isChange: true, options: [] },
+  };
+  const kb0 = buildDeckKeyboard(deck, 0);
+  const flatCbs = kb0.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(flatCbs.includes("sui:pg:dk99:1"));
+  assert.ok(flatCbs.includes("sui:plan_ok:dk99"));
+  assert.ok(flatCbs.includes("sui:diff:dk99"));
+  assert.ok(flatCbs.includes("sui:dl:dk99"));
+
+  // 4. Unified git diff parser
+  const parsedDiff = parseUnifiedDiffFiles(
+    "diff --git a/src/app.mjs b/src/app.mjs\nindex 111..222 100644\n--- a/src/app.mjs\n+++ b/src/app.mjs\n@@ -1,2 +1,3 @@\n const a = 1;\n+const b = 2;\n-const old = 0;"
+  );
+  assert.equal(parsedDiff.length, 1);
+  assert.equal(parsedDiff[0].name, "src/app.mjs");
+  assert.equal(parsedDiff[0].additions, 1);
+  assert.equal(parsedDiff[0].deletions, 1);
+
+  // 5. Router integration: 0-token pagination flip (sui:pg) + Mini App form submission (/start ui_<id>_<b64>)
+  const dir = makeTmpDir();
+  const origFetch = globalThis.fetch;
+  const origLs = process.env.ANTIGRAVITY_LS_ADDRESS;
+  const origCsrf = process.env.ANTIGRAVITY_CSRF_TOKEN;
+  const origExe = process.env.ANTIGRAVITY_AGENTAPI_EXE;
+  const mockExe = path.join(dir, "mock-agentapi");
+  fs.writeFileSync(mockExe, "#!/usr/bin/env node\nconsole.log('11111111-2222-3333-4444-555555555555');\n", {
+    mode: 0o755,
+  });
+  process.env.ANTIGRAVITY_AGENTAPI_EXE = mockExe;
+  process.env.ANTIGRAVITY_LS_ADDRESS = "127.0.0.1:9";
+  process.env.ANTIGRAVITY_CSRF_TOKEN = "mock-csrf";
+  const tgCalls = [];
+  globalThis.fetch = async (reqUrl, init) => {
+    const u = String(reqUrl);
+    if (u.includes("api.telegram.org")) {
+      const method = u.split("/").pop();
+      const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+      tgCalls.push({ method, body });
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 301 } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    // Simulate local Antigravity Connect RPC response instantaneously
+    return new Response(JSON.stringify({ conversationId: "11111111-2222-3333-4444-555555555555" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    updateConfig(dir, (c) => {
+      c.botToken = "7123456:AAHmocktoken123456";
+      c.botInfo = { id: 7123456, username: "test_bridge_bot", first_name: "TestBot" };
+      c.admins = [{ id: "555", chatId: "555", username: "alex", firstName: "Alex" }];
+      c.routes = [
+        {
+          id: "rt_1",
+          label: "DM",
+          chatId: "555",
+          threadId: null,
+          chatType: "private",
+          mode: "interactive",
+          conversationId: "11111111-2222-3333-4444-555555555555",
+          autoReply: true,
+          liveProgress: false,
+        },
+      ];
+      return c;
+    });
+
+    updateState(dir, (s) => {
+      s.decks.dk99 = deck;
+      s.pendingForms.f42 = {
+        id: "f42",
+        title: "Deploy Config",
+        conversationId: "11111111-2222-3333-4444-555555555555",
+        fields: [
+          { name: "env", label: "Env" },
+          { name: "canary", label: "Canary" },
+        ],
+        status: "pending",
+      };
+      return s;
+    });
+
+    await processTelegramUpdate(dir, {
+      update_id: 500,
+      callback_query: {
+        id: "cb_1",
+        from: { id: 555, first_name: "Alex" },
+        message: { message_id: 77, chat: { id: 555, type: "private" } },
+        data: "sui:pg:dk99:1",
+      },
+    });
+
+    const editCall = tgCalls.find((c) => c.method === "editMessageText");
+    assert.ok(editCall, "sui:pg must edit message in place at 0 tokens");
+    assert.equal(editCall.body.text, "<b>Page 2</b>");
+
+    const formValuesB64 = Buffer.from(JSON.stringify(["staging", true]), "utf8").toString("base64url");
+    await processTelegramUpdate(dir, {
+      update_id: 501,
+      message: {
+        message_id: 78,
+        chat: { id: 555, type: "private" },
+        from: { id: 555, first_name: "Alex" },
+        text: `/start ui_f42_${formValuesB64}`,
+      },
+    });
+
+    const savedForm = loadState(dir).pendingForms.f42;
+    assert.equal(savedForm.status, "submitted");
+    assert.deepEqual(savedForm.values, { env: "staging", canary: true });
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origLs === undefined) delete process.env.ANTIGRAVITY_LS_ADDRESS;
+    else process.env.ANTIGRAVITY_LS_ADDRESS = origLs;
+    if (origCsrf === undefined) delete process.env.ANTIGRAVITY_CSRF_TOKEN;
+    else process.env.ANTIGRAVITY_CSRF_TOKEN = origCsrf;
+    if (origExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
+    else process.env.ANTIGRAVITY_AGENTAPI_EXE = origExe;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

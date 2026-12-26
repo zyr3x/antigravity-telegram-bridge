@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Bridge for Telegram — Interactive View</title>
+    <link rel="icon" type="image/png" href="logo.png" />
+    <script src="https://telegram.org/js/telegram-web-app.js" async></script>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: var(--tg-theme-bg-color, light-dark(#f8fafc, #0f131b));
+        --surface: var(--tg-theme-secondary-bg-color, light-dark(#ffffff, #171d29));
+        --surface-2: light-dark(#f1f5f9, #1f2737);
+        --fg: var(--tg-theme-text-color, light-dark(#0f172a, #f1f5f9));
+        --fg-2: var(--tg-theme-hint-color, light-dark(#526075, #94a3b8));
+        --accent: var(--tg-theme-button-color, light-dark(#0284c7, #38bdf8));
+        --accent-fg: var(--tg-theme-button-text-color, #ffffff);
+        --border: light-dark(#e2e8f0, #283246);
+        --ok: light-dark(#15803d, #4ade80);
+        --ok-bg: light-dark(#dcfce7, rgba(74, 222, 128, 0.14));
+        --err: light-dark(#b91c1c, #f87171);
+        --err-bg: light-dark(#fee2e2, rgba(248, 113, 113, 0.14));
+        --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --ctrl-h: 38px;
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 13.5px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+      .shell {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 14px 14px 40px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .header {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 13px 15px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+      .sub { margin: 3px 0 0; font-size: 12.5px; color: var(--fg-2); }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        padding: 0 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        color: var(--accent);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      input[type="text"], input[type="number"], select {
+        margin: 0;
+        height: var(--ctrl-h);
+        padding: 0 11px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+        font-size: 14px;
+        flex: 1;
+        min-width: 140px;
+      }
+      .btn {
+        appearance: none;
+        margin: 0;
+        height: var(--ctrl-h);
+        padding: 0 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .btn-primary {
+        background: linear-gradient(135deg, #4338ca, #0284c7);
+        border-color: transparent;
+        color: #ffffff;
+      }
+      .chip-bar {
+        display: flex;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .chip-bar::-webkit-scrollbar { display: none; }
+      .chip {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg-2);
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 999px;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 550;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+      .chip[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        color: var(--fg);
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      /* Table */
+      .table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+      }
+      th, td {
+        text-align: left;
+        padding: 9px 12px;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      th {
+        background: var(--surface-2);
+        font-weight: 650;
+        user-select: none;
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      th:has(> .th-btn) { padding: 0; }
+      .th-btn {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 650;
+        width: 100%;
+        min-height: 36px;
+        padding: 9px 12px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        cursor: pointer;
+        text-align: left;
+      }
+      .th-btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+      }
+      .sort-ind {
+        font-size: 10px;
+        opacity: 0.45;
+      }
+      th[aria-sort] .sort-ind {
+        opacity: 1;
+        color: var(--accent);
+      }
+      tr:last-child td { border-bottom: none; }
+      /* Chart */
+      .kpi-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+        gap: 8px;
+      }
+      .kpi {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .kpi-v { font-size: 18px; font-weight: 700; }
+      .kpi-l { font-size: 11px; color: var(--fg-2); }
+      .bar-list { display: flex; flex-direction: column; gap: 9px; }
+      .bar-item { display: flex; flex-direction: column; gap: 4px; }
+      .bar-meta { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 550; }
+      .bar-track { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+      .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4338ca, #06b6d4); }
+      /* Diff */
+      .diff-file {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .diff-head {
+        appearance: none;
+        width: 100%;
+        border: 0;
+        text-align: left;
+        color: var(--fg);
+        padding: 9px 12px;
+        background: var(--surface-2);
+        font-family: var(--mono);
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .diff-add { color: var(--ok); font-weight: 650; }
+      .diff-del { color: var(--err); font-weight: 650; }
+      .diff-lines {
+        margin: 0;
+        padding: 8px 0;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        overflow-x: auto;
+      }
+      .dl { padding: 1px 12px; white-space: pre; }
+      .dl-add { background: var(--ok-bg); color: var(--ok); }
+      .dl-del { background: var(--err-bg); color: var(--err); }
+      .dl-hunk { color: var(--accent); opacity: 0.9; }
+      /* Form */
+      .form-field { display: flex; flex-direction: column; gap: 5px; }
+      .form-field label { font-size: 12px; font-weight: 600; color: var(--fg-2); }
+      .toggle-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
+      .toast {
+        padding: 9px 12px;
+        border-radius: 8px;
+        background: var(--ok-bg);
+        color: var(--ok);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .footer-note {
+        text-align: center;
+        font-size: 11px;
+        color: var(--fg-2);
+        padding-top: 6px;
+      }
+      @media (max-width: 640px) {
+        input[type="text"], input[type="number"], select { font-size: 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="header">
+        <div>
+          <h1 id="v-title" class="title">Loading Interactive View…</h1>
+          <p id="v-sub" class="sub">Client-side zero-server payload</p>
+        </div>
+        <span id="v-kind" class="pill">UI</span>
+      </header>
+      <div id="v-toast" class="toast" hidden></div>
+      <main id="v-root"></main>
+      <div class="footer-note">Bridge for Telegram · Zero-Server Local View (URL #hash never leaves device)</div>
+    </div>
+    <script>/* __INLINE_PAYLOAD_SLOT__ */</script>
+    <script>
+      function el(tag, attrs = {}, ...children) {
+        const n = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs || {})) {
+          if (v === undefined || v === null || v === false) continue;
+          if (k === "class") n.className = v;
+          else if (k === "text") n.textContent = String(v);
+          else if (k.startsWith("on") && typeof v === "function") n.addEventListener(k.slice(2).toLowerCase(), v);
+          else if (k === "checked" || k === "selected" || k === "hidden") n[k] = Boolean(v);
+          else if (k === "value") n.value = String(v);
+          else n.setAttribute(k, String(v));
+        }
+        for (const c of children.flat()) {
+          if (c === undefined || c === null || c === false) continue;
+          n.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+        }
+        return n;
+      }
+
+      function toast(msg) {
+        const t = document.getElementById("v-toast");
+        t.textContent = msg;
+        t.hidden = false;
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => (t.hidden = true), 3500);
+      }
+
+      function base64UrlToBytes(b64url) {
+        const pad = "=".repeat((4 - (b64url.length % 4)) % 4);
+        const b64 = (b64url + pad).replace(/-/g, "+").replace(/_/g, "/");
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+
+      function toBase64Url(str) {
+        const bytes = new TextEncoder().encode(str);
+        let bin = "";
+        for (const b of bytes) bin += String.fromCharCode(b);
+        return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+
+      async function decodeHashPayload() {
+        if (window.__INLINE_UI_PAYLOAD__) return window.__INLINE_UI_PAYLOAD__;
+        const hash = location.hash.replace(/^#/, "");
+        const params = new URLSearchParams(hash);
+        const raw = params.get("p");
+        if (!raw) return null;
+        const bytes = base64UrlToBytes(raw);
+        const ds = new DecompressionStream("deflate-raw");
+        const stream = new Blob([bytes]).stream().pipeThrough(ds);
+        const text = await new Response(stream).text();
+        return JSON.parse(text);
+      }
+
+      function renderTable(root, data) {
+        const cols = Array.isArray(data.columns) ? data.columns : [];
+        const rawRows = Array.isArray(data.rows) ? data.rows : [];
+        const normRows = rawRows.map((r) => (Array.isArray(r) ? r : cols.map((c) => r?.[c] ?? "")));
+        const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+        let query = "";
+        let sortCol = -1;
+        let sortAsc = true;
+
+        const search = el("input", {
+          type: "text",
+          placeholder: `Filter ${normRows.length} rows…`,
+          "aria-label": "Filter rows",
+          onInput: (e) => { query = e.target.value.toLowerCase(); syncRows(); },
+        });
+
+        const copyCsv = el("button", {
+          type: "button",
+          class: "btn",
+          text: "Copy CSV",
+          onClick: async () => {
+            const csv = [cols, ...normRows]
+              .map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))
+              .join("\n");
+            await navigator.clipboard.writeText(csv);
+            toast("Copied CSV to clipboard");
+          },
+        });
+
+        const thNodes = [];
+        const sortIcons = [];
+        const thead = el(
+          "thead",
+          {},
+          el(
+            "tr",
+            {},
+            ...cols.map((c, idx) => {
+              const icon = el("span", { class: "sort-ind", "aria-hidden": "true", text: "⇅" });
+              sortIcons.push(icon);
+              const btn = el(
+                "button",
+                {
+                  type: "button",
+                  class: "th-btn",
+                  "aria-description": "Sortable",
+                  onClick: () => {
+                    if (sortCol === idx) sortAsc = !sortAsc;
+                    else { sortCol = idx; sortAsc = true; }
+                    thNodes.forEach((th, i) => {
+                      if (i === sortCol) {
+                        th.setAttribute("aria-sort", sortAsc ? "ascending" : "descending");
+                        sortIcons[i].textContent = sortAsc ? "▲" : "▼";
+                      } else {
+                        th.removeAttribute("aria-sort");
+                        sortIcons[i].textContent = "⇅";
+                      }
+                    });
+                    syncRows();
+                  },
+                },
+                el("span", { text: String(c) }),
+                icon
+              );
+              const th = el("th", { scope: "col" }, btn);
+              thNodes.push(th);
+              return th;
+            })
+          )
+        );
+
+        const rowEntries = normRows.map((cells) => ({
+          cells,
+          searchText: cells.map((c) => String(c ?? "").toLowerCase()).join(" "),
+          tr: el("tr", {}, ...cells.map((cell) => el("td", { text: String(cell ?? "") }))),
+        }));
+
+        const tbody = el("tbody", {}, ...rowEntries.map((e) => e.tr));
+        const wrap = el(
+          "div",
+          { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Interactive data table" },
+          el("table", {}, thead, tbody)
+        );
+
+        function syncRows() {
+          const ordered = [...rowEntries];
+          if (sortCol >= 0) {
+            ordered.sort((a, b) => {
+              const av = a.cells[sortCol] ?? "", bv = b.cells[sortCol] ?? "";
+              const an = Number(av), bn = Number(bv);
+              const cmp = !Number.isNaN(an) && !Number.isNaN(bn) && av !== "" && bv !== ""
+                ? an - bn
+                : collator.compare(String(av), String(bv));
+              return sortAsc ? cmp : -cmp;
+            });
+          }
+          for (const entry of ordered) {
+            entry.tr.hidden = Boolean(query && !entry.searchText.includes(query));
+            if (typeof tbody.moveBefore === "function" && entry.tr.parentNode === tbody) {
+              tbody.moveBefore(entry.tr, null);
+            } else {
+              tbody.appendChild(entry.tr);
+            }
+          }
+        }
+
+        root.append(el("div", { class: "toolbar" }, search, copyCsv), wrap);
+      }
+
+      function renderChart(root, data) {
+        const items = Array.isArray(data.items) ? data.items : [];
+        const vals = items.map((i) => Number(i.value) || 0);
+        const total = vals.reduce((a, b) => a + b, 0);
+        const max = Math.max(1, ...vals);
+        const avg = items.length ? total / items.length : 0;
+
+        root.appendChild(
+          el(
+            "div",
+            { class: "kpi-row" },
+            el("div", { class: "kpi" }, el("div", { class: "kpi-v", text: total.toLocaleString(undefined, { maximumFractionDigits: 2 }) }), el("div", { class: "kpi-l", text: "Total" })),
+            el("div", { class: "kpi" }, el("div", { class: "kpi-v", text: avg.toLocaleString(undefined, { maximumFractionDigits: 2 }) }), el("div", { class: "kpi-l", text: "Average" })),
+            el("div", { class: "kpi" }, el("div", { class: "kpi-v", text: max.toLocaleString(undefined, { maximumFractionDigits: 2 }) }), el("div", { class: "kpi-l", text: "Peak" }))
+          )
+        );
+
+        const bars = el("div", { class: "bar-list" });
+        for (const it of items) {
+          const v = Number(it.value) || 0;
+          const pct = Math.max(2, Math.min(100, (v / max) * 100));
+          const fill = el("div", { class: "bar-fill" });
+          fill.style.width = `${pct}%`;
+          bars.appendChild(
+            el(
+              "div",
+              { class: "bar-item" },
+              el("div", { class: "bar-meta" }, el("span", { text: String(it.label || "") }), el("span", { text: String(it.displayValue ?? v) })),
+              el("div", { class: "bar-track" }, fill)
+            )
+          );
+        }
+        root.appendChild(el("div", { class: "card" }, bars));
+      }
+
+      function renderDiff(root, data) {
+        const files = Array.isArray(data.files) ? data.files : [];
+        let selected = "all";
+        const chipBar = el("div", { class: "chip-bar" });
+        const list = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
+
+        function draw() {
+          chipBar.replaceChildren(
+            el("button", {
+              type: "button",
+              class: "chip",
+              "aria-pressed": String(selected === "all"),
+              text: `All files (${files.length})`,
+              onClick: () => { selected = "all"; draw(); },
+            }),
+            ...files.map((f) =>
+              el("button", {
+                type: "button",
+                class: "chip",
+                "aria-pressed": String(selected === f.name),
+                text: `${f.name.split("/").pop()} +${f.additions || 0}/-${f.deletions || 0}`,
+                onClick: () => { selected = f.name; draw(); },
+              })
+            )
+          );
+
+          list.replaceChildren();
+          for (const f of files) {
+            if (selected !== "all" && selected !== f.name) continue;
+            const linesBox = el(
+              "div",
+              { class: "diff-lines" },
+              ...(f.lines || []).map((ln) => {
+                const cls = ln.startsWith("+") ? "dl dl-add" : ln.startsWith("-") ? "dl dl-del" : ln.startsWith("@@") ? "dl dl-hunk" : "dl";
+                return el("div", { class: cls, text: ln });
+              })
+            );
+            const head = el(
+              "button",
+              {
+                type: "button",
+                class: "diff-head",
+                "aria-expanded": "true",
+                onClick: (e) => {
+                  linesBox.hidden = !linesBox.hidden;
+                  e.currentTarget.setAttribute("aria-expanded", String(!linesBox.hidden));
+                },
+              },
+              el("span", { text: f.name }),
+              el("span", {}, el("span", { class: "diff-add", text: `+${f.additions || 0} ` }), el("span", { class: "diff-del", text: `-${f.deletions || 0}` }))
+            );
+            list.appendChild(el("div", { class: "diff-file" }, head, linesBox));
+          }
+        }
+        draw();
+        root.append(chipBar, list);
+      }
+
+      function renderCards(root, data) {
+        const items = Array.isArray(data.items) ? data.items : [];
+        const groups = ["All", ...new Set(items.map((i) => i.group).filter(Boolean))];
+        let activeGroup = "All";
+        const chipBar = el("div", { class: "chip-bar" });
+        const list = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
+
+        function draw() {
+          if (groups.length > 2) {
+            chipBar.replaceChildren(
+              ...groups.map((g) =>
+                el("button", {
+                  type: "button",
+                  class: "chip",
+                  "aria-pressed": String(activeGroup === g),
+                  text: g,
+                  onClick: () => { activeGroup = g; draw(); },
+                })
+              )
+            );
+          }
+          list.replaceChildren();
+          for (const it of items) {
+            if (activeGroup !== "All" && it.group !== activeGroup) continue;
+            list.appendChild(
+              el(
+                "article",
+                { class: "card" },
+                el(
+                  "div",
+                  { style: "display:flex;justify-content:space-between;align-items:center;gap:8px" },
+                  el("strong", { text: String(it.title || "") }),
+                  it.badge && el("span", { class: "pill", text: String(it.badge) })
+                ),
+                it.body && el("div", { style: "color:var(--fg-2);white-space:pre-wrap", text: String(it.body) })
+              )
+            );
+          }
+        }
+        draw();
+        if (groups.length > 2) root.appendChild(chipBar);
+        root.appendChild(list);
+      }
+
+      function renderForm(root, payload) {
+        const fields = Array.isArray(payload.data?.fields) ? payload.data.fields : [];
+        const state = {};
+        const controls = [];
+
+        for (const f of fields) {
+          const key = f.name || f.label;
+          state[key] = f.default ?? (f.type === "boolean" ? false : f.options?.[0] ?? "");
+
+          if (f.type === "boolean") {
+            const cb = el("input", {
+              type: "checkbox",
+              checked: Boolean(state[key]),
+              style: "width:20px;height:20px;margin:0",
+              onChange: (e) => { state[key] = e.target.checked; },
+            });
+            controls.push(el("div", { class: "toggle-line" }, el("strong", { text: f.label || key }), cb));
+          } else if (f.type === "select" || Array.isArray(f.options)) {
+            const sel = el(
+              "select",
+              { onChange: (e) => { state[key] = e.target.value; } },
+              ...(f.options || []).map((opt) => el("option", { value: opt, text: opt, selected: String(state[key]) === String(opt) }))
+            );
+            controls.push(el("div", { class: "form-field" }, el("label", { text: f.label || key }), sel));
+          } else {
+            const inp = el("input", {
+              type: f.type === "number" ? "number" : "text",
+              value: state[key],
+              placeholder: f.placeholder || "",
+              onInput: (e) => { state[key] = f.type === "number" ? Number(e.target.value) : e.target.value; },
+            });
+            controls.push(el("div", { class: "form-field" }, el("label", { text: f.label || key }), inp));
+          }
+        }
+
+        const submitBtn = el("button", {
+          type: "button",
+          class: "btn btn-primary",
+          text: payload.data?.submitLabel || "Send Selection to Agent",
+          onClick: async () => {
+            const compactArr = fields.map((f) => state[f.name || f.label]);
+            const encoded = toBase64Url(JSON.stringify(compactArr));
+            const formId = payload.formId || "0";
+            const startParam = `ui_${formId}_${encoded}`;
+            const tg = window.Telegram?.WebApp;
+
+            // Zero-server 1-tap Telegram deep-link return when payload fits 64-char start param!
+            if (payload.botUsername && startParam.length <= 64) {
+              const link = `https://t.me/${payload.botUsername}?start=${startParam}`;
+              if (tg?.openTelegramLink) {
+                tg.openTelegramLink(link);
+                setTimeout(() => tg.close?.(), 150);
+              } else {
+                location.href = link;
+              }
+              return;
+            }
+
+            // Fallback for long free-text responses: copy slash command to paste in chat
+            const cmd = `/form_${formId} ${JSON.stringify(state)}`;
+            await navigator.clipboard.writeText(cmd);
+            toast("Copied response command — paste & send it in your Telegram chat!");
+          },
+        });
+
+        root.appendChild(el("div", { class: "card" }, ...controls, submitBtn));
+      }
+
+      async function boot() {
+        try {
+          window.Telegram?.WebApp?.ready?.();
+          window.Telegram?.WebApp?.expand?.();
+        } catch {}
+
+        const root = document.getElementById("v-root");
+        try {
+          const payload = await decodeHashPayload();
+          if (!payload) {
+            document.getElementById("v-title").textContent = "Bridge for Telegram Viewer";
+            document.getElementById("v-sub").textContent = "Open an interactive card from your Telegram bot to view rich tables, charts, diffs, or forms.";
+            return;
+          }
+          document.getElementById("v-title").textContent = payload.title || "Interactive View";
+          document.getElementById("v-sub").textContent = payload.summary || "Generated by Antigravity · Local Zero-Server View";
+          document.getElementById("v-kind").textContent = String(payload.kind || "ui").toUpperCase();
+
+          if (payload.kind === "table") renderTable(root, payload.data || {});
+          else if (payload.kind === "chart") renderChart(root, payload.data || {});
+          else if (payload.kind === "diff") renderDiff(root, payload.data || {});
+          else if (payload.kind === "form") renderForm(root, payload);
+          else renderCards(root, payload.data || {});
+        } catch (err) {
+          document.getElementById("v-title").textContent = "Could not decode view";
+          root.appendChild(el("div", { class: "card", text: String(err?.message || err) }));
+        }
+      }
+
+      boot();
+    </script>
+  </body>
+</html>

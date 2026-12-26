@@ -349,17 +349,43 @@ export async function downloadAttachment(token, msg, uploadsDir, maxSizeMb = 20)
   }
 }
 
+export async function sendBufferDocument(
+  token,
+  { chatId, buffer, fileName, mimeType = "text/plain;charset=utf-8", caption = "", threadId = null, disableNotification = false, parseMode = "HTML" }
+) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("document", new Blob([buffer], { type: mimeType }), fileName);
+  if (caption) {
+    form.append("caption", caption.slice(0, 1024));
+    if (parseMode && parseMode.toLowerCase() !== "none") {
+      form.append("parse_mode", parseMode);
+    }
+  }
+  if (threadId != null && threadId !== "") {
+    form.append("message_thread_id", String(threadId));
+  }
+  if (disableNotification) {
+    form.append("disable_notification", "true");
+  }
+  return telegramRequest(token, "sendDocument", form, { timeoutMs: 60_000, isFormData: true });
+}
+
 export function buildInlineKeyboard(rows) {
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const inline_keyboard = rows
     .map((row) =>
       (Array.isArray(row) ? row : [row])
-        .filter((btn) => btn && btn.text && (btn.callback_data || btn.url))
-        .map((btn) =>
-          btn.url
-            ? { text: String(btn.text), url: String(btn.url) }
-            : { text: String(btn.text), callback_data: String(btn.callback_data).slice(0, 64) }
-        )
+        .filter((btn) => btn && btn.text && (btn.callback_data || btn.url || btn.web_app?.url))
+        .map((btn) => {
+          if (btn.web_app?.url) {
+            return { text: String(btn.text), web_app: { url: String(btn.web_app.url) } };
+          }
+          if (btn.url) {
+            return { text: String(btn.text), url: String(btn.url) };
+          }
+          return { text: String(btn.text), callback_data: String(btn.callback_data).slice(0, 64) };
+        })
     )
     .filter((row) => row.length > 0);
   return inline_keyboard.length > 0 ? { inline_keyboard } : null;

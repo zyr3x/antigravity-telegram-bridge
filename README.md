@@ -32,6 +32,9 @@ Rather than duplicating single-user mobile remote control, **Bridge for Telegram
   - `capture_only` — zero-token mobile intake inbox
   - `notifications_only` — 1-way team/CI alert channel with Quiet Hours
 - **Capture-to-Prompt Inbox (Native Side Panel):** Snap a whiteboard photo, forward a client PDF, or record a voice note into Telegram → open the **Bridge for Telegram** side panel and click **Attach to Prompt** to inject it straight into your active Antigravity conversation as a native context pill, or launch a background agent task in one click.
+- **Interactive Telegram UI Replies &amp; Mini App Views (`telegram_ui` + Smart Cards):**
+  - **Zero-Token Smart Reply Cards:** Long responses collapse into a single flip-page reader (`◀ Prev · 📄 1/N · Next ▶` + `📥 Full .md`), while Plans, multi-option questions, and code edits automatically gain `✅ Proceed` / `✏️ Revise`, `Option A–D`, and `📊 Git Diff` buttons with **0 extra LLM calls**.
+  - **Zero-Server Mini App Views (`telegram_ui`):** Agents can render sortable/filterable **Tables**, **Charts**, collapsible syntax-colored **Git Diffs**, **Card Boards**, and 1-tap **Interactive Forms** directly inside Telegram. Payloads compress into `#p=...` URL fragments (never transmitted to any server per RFC 3986) and auto-fallback to standalone offline `.html` documents for large datasets.
 - **Human-in-the-Loop Decision Buttons (`telegram_ask`):** Agents can request deployment sign-offs or architecture picks via clickable Telegram inline keyboards (sync wait or async push back).
 - **100% Local-First &amp; Zero Dependencies:** Runs on Antigravity's bundled Node.js runtime (`macOS`, `Windows`, `Linux`). No custom domain, no webhook server, no ngrok, no third-party relay — credentials stay on your machine (`0600`) and connect directly to `api.telegram.org`.
 
@@ -68,7 +71,7 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 | Component | File | Purpose | Token Cost |
 | --- | --- | --- | --- |
-| **MCP Server + App UI** | `mcp_config.json` → `scripts/mcp-server.mjs` | Interactive Full-Page &amp; Side Panel Dashboard (`ui://`), inline delivery cards, 4 lean tools (`open_dashboard`, `telegram_send`, `telegram_ask`, `telegram_routes`) + 1 app-only controller | Minimal (4 compact schemas) |
+| **MCP Server + App UI** | `mcp_config.json` → `scripts/mcp-server.mjs` | Interactive Full-Page &amp; Side Panel Dashboard (`ui://`), Mini App UI emitter (`telegram_ui`), 5 lean tools (`open_dashboard`, `telegram_send`, `telegram_ask`, `telegram_ui`, `telegram_routes`) + 1 app-only controller | Minimal (5 compact schemas) |
 | **Event Sidecar** | `sidecars/telegram-listener/sidecar.json` → `scripts/sidecar-daemon.mjs` | Persistent Telegram long-polling, local slash commands, attachment downloads, Forum Topic &amp; Reply-to-Route dispatch via `agentapi` | **0 tokens** idle &amp; local cmds |
 | **Lifecycle Hooks** | `hooks.json` → `scripts/hook-runner.mjs` | `SessionStart` registry, `PreToolUse` live progress message edits, `PostToolUse` error alerts, `Stop` auto-reply from `transcript.jsonl` | **0 extra LLM calls** |
 | **Skill** | `skills/telegram-bridge/SKILL.md` | Lean progressive-disclosure instructions | Loaded on demand only |

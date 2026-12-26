@@ -2,30 +2,39 @@
 name: telegram-bridge
 description: >-
   Event-driven Telegram hub for Antigravity: setup/pair a bot via interactive
-  dashboard, route multi-chat & Forum Topics, send alerts/files, request
-  human-in-the-loop button decisions, and use captured Telegram inbox items.
-  Activate when the user mentions Telegram setup, notifications, alerts,
-  routing, or interactive approvals.
+  dashboard, send interactive Telegram Mini App UI views (tables, charts, git
+  diffs, cards, forms), route multi-chat & Forum Topics, send alerts/files,
+  request human-in-the-loop button decisions, and use captured Telegram inbox
+  items. Activate when the user mentions Telegram setup, interactive UI replies,
+  notifications, alerts, routing, or interactive approvals.
 ---
 
-# Bridge for Telegram (v2.0 — Event-Driven, Zero Idle Tokens)
+# Bridge for Telegram (v2.1 — Event-Driven, Interactive UI & Zero Idle Tokens)
 
 Bridge for Telegram connects Antigravity to Telegram using a background **Sidecar**
-long-polling daemon, zero-token **Lifecycle Hooks**, and an interactive **MCP
-App Dashboard** (accessible from the **Plugins** sidebar or side panel).
+long-polling daemon, zero-token **Lifecycle Hooks**, zero-server **Telegram Mini
+App / WebView** interactive replies, and an **MCP App Dashboard** (accessible
+from the **Plugins** sidebar or side panel).
 
 ## Core Principles (Token Discipline)
 
 1. **Never create a polling CRON.** The bundled Sidecar daemon handles incoming
    Telegram updates, local slash commands (`/chats`, `/join`, `/leave`, `/new`,
-   `/model`, `/status`, `/bind`, `/mute`, `/unmute`), and 1-tap pairing at **0
-   LLM tokens**.
+   `/model`, `/status`, `/bind`, `/mute`, `/unmute`), pagination flips, and
+   1-tap pairing at **0 LLM tokens**.
 2. **Never call `telegram_send` just to repeat your final answer** in a bound
    conversation — the `Stop` lifecycle hook automatically formats and delivers
-   your final response to Telegram with **0 extra tool calls**.
+   your final response to Telegram with **0 extra tool calls**, including
+   single-message pagination (`◀ Prev · Next ▶` + `📥 Full .md`) and smart
+   inline buttons (`✅ Proceed` / `✏️ Revise` on Plans, clickable `Option A–D`
+   chips on questions, and `📊 Git Diff` on code changes).
 3. Use MCP tools only for explicit actions:
    - `open_dashboard` — open the interactive Setup Wizard, Capture Inbox,
      Multi-Chat / Forum Topic Router, Event Hook Controls, and Live Feed.
+   - `telegram_ui` — deliver a rich interactive UI view (`table`, `chart`,
+     `diff`, `cards`, or `form`) directly inside Telegram via a zero-server
+     Mini App / WebView (compressed inside URL `#hash`, with automatic offline
+     `.html` fallback for large payloads).
    - `telegram_send` — send proactive alerts, mid-task progress updates,
      photos/documents (`mediaPath`), or target a specific alert channel/topic.
    - `telegram_ask` — send a human-in-the-loop question with 2–6 inline buttons
@@ -40,6 +49,13 @@ App Dashboard** (accessible from the **Plugins** sidebar or side panel).
   token and clicks the 1-tap Telegram pairing link — no `@userinfobot` or
   manual `.env` editing required. Existing v1 `.env` files can be imported in
   one click inside the dashboard.
+- **Interactive UI views in Telegram (tables, charts, diffs, forms)**:
+  Call `telegram_ui` with `kind`:
+  - `"table"` — `columns: ["Service", "Latency"]` + `rows: [...]` (sortable, filterable, Copy CSV)
+  - `"chart"` — `items: [{ label, value, displayValue }]` (KPI strip + bar chart)
+  - `"diff"` — `gitDiffCwd: "/path/to/repo"` (or `files`) for syntax-colored collapsible git diffs
+  - `"cards"` — `items: [{ title, body, badge, group }]` with group filter chips
+  - `"form"` — `fields: [{ name, label, type, options, default }]` for 1-tap multi-field user input back into the conversation
 - **Multi-chat / Forum Topics**:
   Call `telegram_routes` (`list` / `bind` / `create_topic`) or `open_dashboard`
   (tab `"routes"`). Routes support three modes: `interactive` (2-way),

@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "telegram-bridge",
   "displayName": "Bridge for Telegram",
-  "version": "2.0.1",
-  "description": "Event-driven Telegram hub for AI teams: multi-chat & Forum Topic routing, capture-to-prompt inbox, alert channels, decision buttons, and zero idle tokens.",
+  "version": "2.1.0",
+  "description": "Event-driven Telegram hub for AI teams: interactive Mini App UI views, multi-chat & Forum Topic routing, capture-to-prompt inbox, alert channels, decision buttons, and zero idle tokens.",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "Open the Bridge for Telegram dashboard to pair my bot in 20 seconds",
