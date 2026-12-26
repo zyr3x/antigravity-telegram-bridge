@@ -133,27 +133,65 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
+    <script>
+      (() => {
+        const t = new URLSearchParams(location.search).get("theme");
+        if (t === "dark" || t === "light") {
+          document.documentElement.dataset.theme = t;
+          const m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.content = t;
+        }
+      })();
+    </script>
     <title>Bridge for Telegram \u2014 Interactive View</title>
     <link rel="icon" type="image/png" href="logo.png" />
     <script src="https://telegram.org/js/telegram-web-app.js" async></script>
     <style>
       :root {
         color-scheme: light dark;
-        --bg: var(--tg-theme-bg-color, light-dark(#f8fafc, #0f131b));
-        --surface: var(--tg-theme-secondary-bg-color, light-dark(#ffffff, #171d29));
-        --surface-2: light-dark(#f1f5f9, #1f2737);
+        --bg: var(--tg-theme-bg-color, light-dark(#f8fafc, #080c15));
+        --surface: var(--tg-theme-secondary-bg-color, light-dark(#ffffff, #101624));
+        --surface-2: light-dark(#f1f5f9, #172033);
         --fg: var(--tg-theme-text-color, light-dark(#0f172a, #f1f5f9));
         --fg-2: var(--tg-theme-hint-color, light-dark(#526075, #94a3b8));
         --accent: var(--tg-theme-button-color, light-dark(#0284c7, #38bdf8));
         --accent-fg: var(--tg-theme-button-text-color, #ffffff);
-        --border: light-dark(#e2e8f0, #283246);
+        --border: light-dark(#e2e8f0, #233049);
         --ok: light-dark(#15803d, #4ade80);
         --ok-bg: light-dark(#dcfce7, rgba(74, 222, 128, 0.14));
         --err: light-dark(#b91c1c, #f87171);
         --err-bg: light-dark(#fee2e2, rgba(248, 113, 113, 0.14));
         --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
         --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        --ctrl-h: 38px;
+        --ctrl-h: 40px;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --bg: #080c15;
+        --surface: #101624;
+        --surface-2: #172033;
+        --fg: #f1f5f9;
+        --fg-2: #94a3b8;
+        --accent: #38bdf8;
+        --border: #233049;
+        --ok: #4ade80;
+        --ok-bg: rgba(74, 222, 128, 0.14);
+        --err: #f87171;
+        --err-bg: rgba(248, 113, 113, 0.14);
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-2: #f1f5f9;
+        --fg: #0f172a;
+        --fg-2: #526075;
+        --accent: #0284c7;
+        --border: #e2e8f0;
+        --ok: #15803d;
+        --ok-bg: #dcfce7;
+        --err: #b91c1c;
+        --err-bg: #fee2e2;
       }
       * { box-sizing: border-box; }
       [hidden] { display: none !important; }
@@ -163,14 +201,15 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         background: var(--bg);
         color: var(--fg);
         font-family: var(--font);
-        font-size: 13.5px;
+        font-size: 0.875rem;
         line-height: 1.5;
         -webkit-font-smoothing: antialiased;
+        overflow-x: clip;
       }
       .shell {
         max-width: 960px;
         margin: 0 auto;
-        padding: 14px 14px 40px;
+        padding: 14px 14px 28px;
         display: flex;
         flex-direction: column;
         gap: 12px;
@@ -185,17 +224,18 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         justify-content: space-between;
         gap: 10px;
       }
-      .title { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
-      .sub { margin: 3px 0 0; font-size: 12.5px; color: var(--fg-2); }
+      .title { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+      .sub { margin: 3px 0 0; font-size: 0.78rem; color: var(--fg-2); }
       .pill {
         display: inline-flex;
         align-items: center;
-        height: 24px;
-        padding: 0 10px;
+        min-block-size: 24px;
+        padding: 2px 10px;
         border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        font-size: 0.69rem;
+        font-weight: 650;
+        letter-spacing: 0.04em;
+        background: color-mix(in oklab, var(--accent) 16%, transparent);
         color: var(--accent);
         white-space: nowrap;
         flex-shrink: 0;
@@ -208,28 +248,43 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
       }
       input[type="text"], input[type="number"], select {
         margin: 0;
-        height: var(--ctrl-h);
-        padding: 0 11px;
-        border-radius: 8px;
+        width: 100%;
+        min-block-size: var(--ctrl-h);
+        padding: 8px 12px;
+        border-radius: 9px;
         border: 1px solid var(--border);
-        background: var(--surface);
+        background: var(--surface-2);
         color: var(--fg);
         font: inherit;
-        font-size: 14px;
-        flex: 1;
+        font-size: 0.875rem;
+        line-height: 1.3;
+        transition: border-color 0.15s ease;
+      }
+      input[type="text"]:focus-visible,
+      input[type="number"]:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+        border-color: var(--accent);
+      }
+      .toolbar > input[type="text"],
+      .toolbar > input[type="number"],
+      .toolbar > select {
+        width: auto;
+        flex: 1 1 180px;
         min-width: 140px;
       }
       .btn {
         appearance: none;
         margin: 0;
-        height: var(--ctrl-h);
-        padding: 0 14px;
-        border-radius: 8px;
+        min-block-size: var(--ctrl-h);
+        padding: 8px 15px;
+        border-radius: 9px;
         border: 1px solid var(--border);
         background: var(--surface);
         color: var(--fg);
         font: inherit;
-        font-size: 13px;
+        font-size: 0.82rem;
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
@@ -237,12 +292,16 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         align-items: center;
         justify-content: center;
         gap: 6px;
+        transition: border-color 0.15s ease, filter 0.15s ease;
       }
+      .btn:hover { border-color: var(--accent); }
       .btn-primary {
         background: linear-gradient(135deg, #4338ca, #0284c7);
         border-color: transparent;
         color: #ffffff;
+        box-shadow: 0 6px 18px rgba(2, 132, 199, 0.25);
       }
+      .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
       .chip-bar {
         display: flex;
         gap: 6px;
@@ -256,11 +315,11 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         border: 1px solid var(--border);
         background: var(--surface);
         color: var(--fg-2);
-        height: 30px;
-        padding: 0 11px;
+        min-block-size: 30px;
+        padding: 4px 12px;
         border-radius: 999px;
         font: inherit;
-        font-size: 12px;
+        font-size: 0.76rem;
         font-weight: 550;
         cursor: pointer;
         white-space: nowrap;
@@ -268,7 +327,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
       }
       .chip[aria-pressed="true"] {
         border-color: var(--accent);
-        background: color-mix(in srgb, var(--accent) 16%, transparent);
+        background: color-mix(in oklab, var(--accent) 16%, transparent);
         color: var(--fg);
       }
       .card {
@@ -278,7 +337,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         padding: 14px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 11px;
       }
       /* Table */
       .table-wrap {
@@ -286,15 +345,16 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         border: 1px solid var(--border);
         border-radius: 12px;
         background: var(--surface);
+        -webkit-overflow-scrolling: touch;
       }
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 12.5px;
+        font-size: 0.8rem;
       }
       th, td {
         text-align: left;
-        padding: 9px 12px;
+        padding: 9px 11px;
         border-bottom: 1px solid var(--border);
         white-space: nowrap;
       }
@@ -315,8 +375,8 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         font: inherit;
         font-weight: 650;
         width: 100%;
-        min-height: 36px;
-        padding: 9px 12px;
+        min-block-size: 36px;
+        padding: 8px 11px;
         display: inline-flex;
         align-items: center;
         justify-content: space-between;
@@ -340,20 +400,20 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
       /* Chart */
       .kpi-row {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
         gap: 8px;
       }
       .kpi {
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 10px;
-        padding: 10px 12px;
+        padding: 11px 12px;
       }
-      .kpi-v { font-size: 18px; font-weight: 700; }
-      .kpi-l { font-size: 11px; color: var(--fg-2); }
-      .bar-list { display: flex; flex-direction: column; gap: 9px; }
-      .bar-item { display: flex; flex-direction: column; gap: 4px; }
-      .bar-meta { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 550; }
+      .kpi-v { font-size: 1.1rem; font-weight: 750; letter-spacing: -0.02em; }
+      .kpi-l { font-size: 0.72rem; color: var(--fg-2); }
+      .bar-list { display: flex; flex-direction: column; gap: 11px; }
+      .bar-item { display: flex; flex-direction: column; gap: 5px; }
+      .bar-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.8rem; font-weight: 550; }
       .bar-track { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
       .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4338ca, #06b6d4); }
       /* Diff */
@@ -372,7 +432,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         padding: 9px 12px;
         background: var(--surface-2);
         font-family: var(--mono);
-        font-size: 12px;
+        font-size: 0.76rem;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -385,33 +445,54 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         margin: 0;
         padding: 8px 0;
         font-family: var(--mono);
-        font-size: 11.5px;
+        font-size: 0.72rem;
         overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
       }
-      .dl { padding: 1px 12px; white-space: pre; }
+      .dl { padding: 1.5px 12px; white-space: pre; }
       .dl-add { background: var(--ok-bg); color: var(--ok); }
       .dl-del { background: var(--err-bg); color: var(--err); }
       .dl-hunk { color: var(--accent); opacity: 0.9; }
       /* Form */
-      .form-field { display: flex; flex-direction: column; gap: 5px; }
-      .form-field label { font-size: 12px; font-weight: 600; color: var(--fg-2); }
-      .toggle-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; }
+      .form-field { display: flex; flex-direction: column; gap: 6px; }
+      .form-field label { font-size: 0.76rem; font-weight: 600; color: var(--fg-2); }
+      .toggle-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 12px;
+        border-radius: 9px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+      }
+      .toggle-line strong { font-size: 0.82rem; font-weight: 600; }
+      .toggle-line input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+        flex-shrink: 0;
+      }
       .toast {
         padding: 9px 12px;
         border-radius: 8px;
         background: var(--ok-bg);
         color: var(--ok);
-        font-size: 12.5px;
+        font-size: 0.8rem;
         font-weight: 600;
       }
       .footer-note {
         text-align: center;
-        font-size: 11px;
+        font-size: 0.7rem;
         color: var(--fg-2);
-        padding-top: 6px;
+        padding-top: 4px;
       }
       @media (max-width: 640px) {
-        input[type="text"], input[type="number"], select { font-size: 16px; }
+        .shell { padding: 11px 11px 22px; gap: 10px; }
+        input[type="text"], input[type="number"], select { font-size: 1rem; }
+        th, td { padding: 8px 9px; font-size: 0.75rem; }
       }
     </style>
   </head>
@@ -448,12 +529,26 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         return n;
       }
 
+      function notifyParentHeight() {
+        if (window.parent === window) return;
+        requestAnimationFrame(() => {
+          const h = Math.ceil(document.querySelector(".shell")?.scrollHeight || document.body.scrollHeight);
+          try {
+            window.parent.postMessage({ type: "tg-view-height", height: h }, "*");
+          } catch {}
+        });
+      }
+
       function toast(msg) {
         const t = document.getElementById("v-toast");
         t.textContent = msg;
         t.hidden = false;
         clearTimeout(toast._t);
-        toast._t = setTimeout(() => (t.hidden = true), 3500);
+        toast._t = setTimeout(() => {
+          t.hidden = true;
+          notifyParentHeight();
+        }, 3500);
+        notifyParentHeight();
       }
 
       function base64UrlToBytes(b64url) {
@@ -509,8 +604,12 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
             const csv = [cols, ...normRows]
               .map((r) => r.map((c) => \`"\${String(c ?? "").replace(/"/g, '""')}"\`).join(","))
               .join("\\n");
-            await navigator.clipboard.writeText(csv);
-            toast("Copied CSV to clipboard");
+            try {
+              await navigator.clipboard.writeText(csv);
+              toast("Copied CSV to clipboard");
+            } catch {
+              toast("CSV ready (clipboard requires HTTPS)");
+            }
           },
         });
 
@@ -589,6 +688,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
               tbody.appendChild(entry.tr);
             }
           }
+          notifyParentHeight();
         }
 
         root.append(el("div", { class: "toolbar" }, search, copyCsv), wrap);
@@ -675,6 +775,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
                 onClick: (e) => {
                   linesBox.hidden = !linesBox.hidden;
                   e.currentTarget.setAttribute("aria-expanded", String(!linesBox.hidden));
+                  notifyParentHeight();
                 },
               },
               el("span", { text: f.name }),
@@ -682,6 +783,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
             );
             list.appendChild(el("div", { class: "diff-file" }, head, linesBox));
           }
+          notifyParentHeight();
         }
         draw();
         root.append(chipBar, list);
@@ -717,14 +819,15 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
                 { class: "card" },
                 el(
                   "div",
-                  { style: "display:flex;justify-content:space-between;align-items:center;gap:8px" },
+                  { style: "display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap" },
                   el("strong", { text: String(it.title || "") }),
                   it.badge && el("span", { class: "pill", text: String(it.badge) })
                 ),
-                it.body && el("div", { style: "color:var(--fg-2);white-space:pre-wrap", text: String(it.body) })
+                it.body && el("div", { style: "color:var(--fg-2);white-space:pre-wrap;font-size:0.82rem", text: String(it.body) })
               )
             );
           }
+          notifyParentHeight();
         }
         draw();
         if (groups.length > 2) root.appendChild(chipBar);
@@ -744,25 +847,27 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
             const cb = el("input", {
               type: "checkbox",
               checked: Boolean(state[key]),
-              style: "width:20px;height:20px;margin:0",
               onChange: (e) => { state[key] = e.target.checked; },
             });
-            controls.push(el("div", { class: "toggle-line" }, el("strong", { text: f.label || key }), cb));
+            controls.push(el("label", { class: "toggle-line" }, el("strong", { text: f.label || key }), cb));
           } else if (f.type === "select" || Array.isArray(f.options)) {
+            const id = \`f_\${key}\`;
             const sel = el(
               "select",
-              { onChange: (e) => { state[key] = e.target.value; } },
+              { id, onChange: (e) => { state[key] = e.target.value; } },
               ...(f.options || []).map((opt) => el("option", { value: opt, text: opt, selected: String(state[key]) === String(opt) }))
             );
-            controls.push(el("div", { class: "form-field" }, el("label", { text: f.label || key }), sel));
+            controls.push(el("div", { class: "form-field" }, el("label", { for: id, text: f.label || key }), sel));
           } else {
+            const id = \`f_\${key}\`;
             const inp = el("input", {
+              id,
               type: f.type === "number" ? "number" : "text",
               value: state[key],
               placeholder: f.placeholder || "",
               onInput: (e) => { state[key] = f.type === "number" ? Number(e.target.value) : e.target.value; },
             });
-            controls.push(el("div", { class: "form-field" }, el("label", { text: f.label || key }), inp));
+            controls.push(el("div", { class: "form-field" }, el("label", { for: id, text: f.label || key }), inp));
           }
         }
 
@@ -777,7 +882,7 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
             const startParam = \`ui_\${formId}_\${encoded}\`;
             const tg = window.Telegram?.WebApp;
 
-            // Zero-server 1-tap Telegram deep-link return when payload fits 64-char start param!
+            // Zero-server 1-tap Telegram deep-link return when payload fits 64-char start param
             if (payload.botUsername && startParam.length <= 64) {
               const link = \`https://t.me/\${payload.botUsername}?start=\${startParam}\`;
               if (tg?.openTelegramLink) {
@@ -789,10 +894,14 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
               return;
             }
 
-            // Fallback for long free-text responses: copy slash command to paste in chat
+            // Fallback for long free-text responses or sandbox demos: copy slash command
             const cmd = \`/form_\${formId} \${JSON.stringify(state)}\`;
-            await navigator.clipboard.writeText(cmd);
-            toast("Copied response command \u2014 paste & send it in your Telegram chat!");
+            try {
+              await navigator.clipboard.writeText(cmd);
+              toast("Copied /form payload \u2014 paste & send in your Telegram chat!");
+            } catch {
+              toast(\`Prepared: \${cmd.slice(0, 72)}\u2026\`);
+            }
           },
         });
 
@@ -806,11 +915,17 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
         } catch {}
 
         const root = document.getElementById("v-root");
+        const toastEl = document.getElementById("v-toast");
+        toastEl.hidden = true;
+        root.replaceChildren();
+
         try {
           const payload = await decodeHashPayload();
           if (!payload) {
             document.getElementById("v-title").textContent = "Bridge for Telegram Viewer";
             document.getElementById("v-sub").textContent = "Open an interactive card from your Telegram bot to view rich tables, charts, diffs, or forms.";
+            document.getElementById("v-kind").textContent = "READY";
+            notifyParentHeight();
             return;
           }
           document.getElementById("v-title").textContent = payload.title || "Interactive View";
@@ -826,6 +941,31 @@ Open <i>Telegram Bridge</i> side panel to attach to any prompt.`}),it(e,{kind:"i
           document.getElementById("v-title").textContent = "Could not decode view";
           root.appendChild(el("div", { class: "card", text: String(err?.message || err) }));
         }
+        notifyParentHeight();
+      }
+
+      window.addEventListener("hashchange", () => {
+        boot();
+      });
+
+      window.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "tg-set-theme" && (msg.theme === "dark" || msg.theme === "light")) {
+          document.documentElement.dataset.theme = msg.theme;
+          const m = document.querySelector('meta[name="color-scheme"]');
+          if (m) m.content = msg.theme;
+        } else if (msg.type === "tg-load-hash" && typeof msg.hash === "string") {
+          if (location.hash !== msg.hash) {
+            history.replaceState(null, "", msg.hash);
+          }
+          boot();
+        }
+      });
+
+      if (typeof ResizeObserver !== "undefined") {
+        const shell = document.querySelector(".shell");
+        if (shell) new ResizeObserver(() => notifyParentHeight()).observe(shell);
       }
 
       boot();

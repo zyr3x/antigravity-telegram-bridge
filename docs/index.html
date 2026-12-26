@@ -3,93 +3,145 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Bridge for Telegram — Event-Driven Voice, Mini App &amp; Multi-Chat Hub for Antigravity</title>
+    <meta name="color-scheme" content="dark" />
+    <title>Bridge for Telegram — Event-Driven Voice, Mini App &amp; Multi-Chat Cockpit for Antigravity</title>
     <link rel="icon" type="image/png" href="logo.png" />
     <meta
       name="description"
-      content="Local-first, zero-idle-token Telegram hub for Antigravity: interactive Mini App UI views, bidirectional Opus voice & Gemini 3.8 TTS, Forum Topic routing, capture-to-prompt inbox, and 20s 1-tap pairing."
+      content="Local-first, zero-idle-token Telegram hub for Antigravity: interactive Mini App UI views, bidirectional 48 kHz Opus voice & neural TTS, Forum Topic routing, capture-to-prompt inbox, and 20s 1-tap pairing."
     />
-    <meta property="og:title" content="Bridge for Telegram — Event-Driven Hub for Antigravity" />
+    <meta property="og:title" content="Bridge for Telegram — Zero-Server UI, Voice & Multi-Chat Cockpit" />
     <meta
       property="og:description"
-      content="Zero-server Telegram Mini App views, bidirectional Opus voice & TTS, paginated control menus, Multi-Chat Forum Topics, and zero idle LLM tokens."
+      content="Render interactive Mini App tables, charts, Git diffs & forms inside Telegram, speak in both directions with Opus voice & TTS, and map Forum Topics 1:1 to agent workspaces at 0 idle LLM tokens."
     />
     <meta property="og:image" content="https://zyr3x.github.io/antigravity-telegram-bridge/preview.png" />
     <style>
-      :root {
-        color-scheme: light dark;
-        --bg: light-dark(#f8fafc, #070a11);
-        --surface: light-dark(#ffffff, #101521);
-        --surface-2: light-dark(#f1f5f9, #171e2e);
-        --surface-3: light-dark(#e2e8f0, #1e283d);
-        --fg: light-dark(#0f172a, #f1f5f9);
-        --fg-2: light-dark(#475569, #94a3b8);
-        --fg-3: light-dark(#64748b, #64748b);
-        --border: light-dark(#e2e8f0, #212c42);
-        --border-strong: light-dark(#cbd5e1, #2e3d5c);
-        --accent: light-dark(#0284c7, #38bdf8);
-        --indigo: light-dark(#4338ca, #818cf8);
-        --ok: light-dark(#15803d, #4ade80);
-        --ok-bg: light-dark(rgba(21, 128, 61, 0.1), rgba(74, 222, 128, 0.13));
-        --icon-bg: light-dark(rgba(2, 132, 199, 0.1), rgba(56, 189, 248, 0.12));
-        --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      @property --beam-angle {
+        syntax: "<angle>";
+        inherits: false;
+        initial-value: 0deg;
       }
+
+      :root {
+        color-scheme: dark;
+        --bg: #04060d;
+        --bg-elev: #090d19;
+        --surface: rgba(15, 21, 36, 0.78);
+        --surface-solid: #0f1524;
+        --surface-2: rgba(23, 32, 54, 0.85);
+        --surface-3: rgba(32, 44, 74, 0.9);
+        --fg: #f8fafc;
+        --fg-2: #94a3b8;
+        --fg-3: #64748b;
+        --border: rgba(148, 163, 184, 0.14);
+        --border-strong: rgba(148, 163, 184, 0.28);
+        --accent: #38bdf8;
+        --accent-bright: #7dd3fc;
+        --indigo: #818cf8;
+        --indigo-deep: #4338ca;
+        --cyan-deep: #0284c7;
+        --ok: #4ade80;
+        --ok-bg: rgba(74, 222, 128, 0.13);
+        --warn: #fbbf24;
+        --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Inter, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+        --in-oklab: ;
+        --in-oklch: ;
+        --radius-xl: 22px;
+        --radius-lg: 16px;
+        --radius-md: 12px;
+        scrollbar-color: #2c3b5a #060912;
+      }
+
+      @supports (background: linear-gradient(in oklab, white, black)) {
+        :root {
+          --in-oklab: in oklab;
+          --in-oklch: in oklch;
+        }
+      }
+
       * { box-sizing: border-box; }
-      html { scroll-behavior: smooth; overflow-x: clip; }
+      html {
+        scroll-behavior: smooth;
+        overflow-x: clip;
+        background: var(--bg);
+      }
       body {
         margin: 0;
         overflow-x: clip;
         background: var(--bg);
-        background-image:
-          radial-gradient(900px 460px at 50% -80px, light-dark(rgba(56, 189, 248, 0.16), rgba(67, 56, 202, 0.24)), transparent 70%),
-          radial-gradient(640px 360px at 85% 180px, light-dark(rgba(99, 102, 241, 0.08), rgba(14, 165, 233, 0.12)), transparent 70%);
-        background-repeat: no-repeat;
         color: var(--fg);
         font-family: var(--font);
+        font-size: 1rem;
         line-height: 1.6;
         -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
       }
+
+      /* Top Scroll Progress Beam */
+      #scroll-progress {
+        position: fixed;
+        inset: 0 0 auto 0;
+        height: 2.5px;
+        z-index: 60;
+        background: linear-gradient(90deg var(--in-oklch), #6366f1, #38bdf8, #22d3ee);
+        transform-origin: 0 50%;
+        transform: scaleX(0);
+        pointer-events: none;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        @supports (animation-timeline: scroll()) {
+          @keyframes grow-scroll {
+            from { transform: scaleX(0); }
+            to { transform: scaleX(1); }
+          }
+          #scroll-progress {
+            animation: grow-scroll auto linear;
+            animation-timeline: scroll(root block);
+          }
+        }
+      }
+
+      /* Sticky Glass Topbar */
       .topbar {
         position: sticky;
         top: 0;
-        z-index: 30;
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
-        background: color-mix(in srgb, var(--bg) 82%, transparent);
-        border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+        z-index: 40;
+        backdrop-filter: blur(18px) saturate(150%);
+        -webkit-backdrop-filter: blur(18px) saturate(150%);
+        background: color-mix(in oklab, var(--bg) 74%, transparent);
+        border-bottom: 1px solid var(--border);
       }
       .topbar-inner {
-        max-width: 1120px;
+        max-width: 1180px;
         margin: 0 auto;
-        padding: 13px 20px;
+        padding: 12px 24px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 16px;
-      }
-      .wrap {
-        max-width: 1120px;
-        margin: 0 auto;
-        padding: 12px 20px 80px;
       }
       .brand {
         display: inline-flex;
         align-items: center;
         gap: 10px;
         font-weight: 750;
-        font-size: 16px;
-        letter-spacing: -0.015em;
+        font-size: 0.98rem;
+        letter-spacing: -0.02em;
         text-decoration: none;
         color: var(--fg);
+        flex-shrink: 0;
       }
-      .brand img { border-radius: 8px; }
+      .brand img {
+        border-radius: 8px;
+        filter: drop-shadow(0 4px 12px rgba(56, 189, 248, 0.3));
+      }
       .nav-links {
         display: flex;
         align-items: center;
-        gap: 20px;
-        font-size: 13.5px;
+        gap: 22px;
+        font-size: 0.85rem;
         font-weight: 550;
       }
       .nav-links a {
@@ -98,54 +150,156 @@
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        white-space: nowrap;
         transition: color 0.15s ease;
       }
-      .nav-links a:hover { color: var(--accent); }
+      .nav-links a:hover { color: var(--fg); }
+      .nav-cta {
+        padding: 6px 13px;
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--accent) 14%, transparent);
+        border: 1px solid color-mix(in oklab, var(--accent) 34%, transparent);
+        color: var(--accent-bright) !important;
+        font-weight: 650;
+      }
+      .nav-cta:hover {
+        background: color-mix(in oklab, var(--accent) 24%, transparent);
+      }
 
-      /* Hero */
-      .hero {
+      /* Cinematic Hero Backdrop Stage */
+      .hero-stage {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        padding: 46px 0 36px;
+      }
+      .hero-backdrop {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: min(900px, 92%);
+        z-index: -2;
+        pointer-events: none;
+        overflow: hidden;
+        -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 0%, #000 32%, #000 72%, transparent 100%);
+        mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85) 0%, #000 32%, #000 72%, transparent 100%);
+      }
+      .hero-backdrop picture,
+      .hero-backdrop img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 66%;
+        opacity: 0.94;
+        transform: scale(1.04);
+        filter: saturate(1.22) contrast(1.06) brightness(1.08);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        @keyframes hero-breathe {
+          0%, 100% { transform: scale(1.04) translate3d(0, 0, 0); }
+          50% { transform: scale(1.08) translate3d(0, -12px, 0); }
+        }
+        .hero-backdrop img {
+          animation: hero-breathe 16s ease-in-out infinite;
+          will-change: transform;
+        }
+      }
+      /* Atmospheric top indigo/cyan nebula + crisp headline readability scrim + subtle dot grid */
+      .hero-backdrop::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(ellipse 68% 42% at 50% 10%, rgba(79, 70, 229, 0.26) 0%, rgba(14, 165, 233, 0.1) 48%, transparent 78%),
+          linear-gradient(to bottom, rgba(4, 6, 13, 0.52) 0%, rgba(4, 6, 13, 0.16) 44%, rgba(4, 6, 13, 0.08) 74%, rgba(4, 6, 13, 0.95) 100%),
+          radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.08) 1px, transparent 0);
+        background-size: 100% 100%, 100% 100%, 30px 30px;
+      }
+      .ambient-canvas-wrap {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: min(900px, 92%);
+        z-index: -1;
+        pointer-events: none;
+        content-visibility: auto;
+        contain-intrinsic-size: auto none auto 820px;
+      }
+      #ambient-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      .main-wrap {
+        padding-bottom: 92px;
+      }
+
+      /* Hero Copy */
+      .hero-inner {
         text-align: center;
-        padding: 44px 0 28px;
+        position: relative;
       }
       .badge {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        padding: 6px 15px;
+        gap: 9px;
+        padding: 6px 16px;
         border-radius: 999px;
-        background: var(--icon-bg);
-        border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
-        color: var(--accent);
-        font-size: 12.5px;
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid color-mix(in oklab, var(--accent) 34%, transparent);
+        box-shadow: 0 0 28px rgba(56, 189, 248, 0.16);
+        color: var(--accent-bright);
+        font-size: 0.78rem;
         font-weight: 650;
-        margin-bottom: 18px;
+        letter-spacing: 0.01em;
+        margin-bottom: 22px;
       }
       .pulse-dot {
         width: 8px;
         height: 8px;
         border-radius: 50%;
         background: var(--ok);
-        box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 24%, transparent);
+        box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.22);
+        flex-shrink: 0;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        @keyframes pulse-ring {
+          0%, 100% { box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.26); }
+          50% { box-shadow: 0 0 0 7px rgba(74, 222, 128, 0.04); }
+        }
+        .pulse-dot { animation: pulse-ring 2.4s ease-in-out infinite; }
       }
       h1 {
-        margin: 0 auto 16px;
-        max-width: 860px;
-        font-size: clamp(32px, 5vw, 52px);
-        line-height: 1.08;
-        letter-spacing: -0.035em;
+        margin: 0 auto 18px;
+        max-width: 900px;
+        font-size: clamp(2.15rem, 1.1rem + 3.8vw, 3.85rem);
+        font-weight: 820;
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+        text-wrap: balance;
       }
       .grad-text {
-        background: linear-gradient(135deg, var(--indigo), var(--accent));
+        background: linear-gradient(125deg var(--in-oklch), #a5b4fc 0%, #38bdf8 48%, #67e8f9 100%);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
       }
       .lead {
-        margin: 0 auto 28px;
-        max-width: 740px;
-        color: var(--fg-2);
-        font-size: 17px;
+        margin: 0 auto 30px;
+        max-width: 68ch;
+        color: #cbd5e1;
+        font-size: clamp(0.98rem, 0.92rem + 0.35vw, 1.15rem);
+        line-height: 1.62;
+        text-wrap: pretty;
       }
+
+      /* Clean 2-Primary CTA + Sleek Install Command */
       .cta-row {
         display: flex;
         align-items: center;
@@ -159,424 +313,725 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-        height: 42px;
-        padding: 0 20px;
-        border-radius: 10px;
+        min-block-size: 46px;
+        padding: 10px 22px;
+        border-radius: 12px;
         font-weight: 650;
-        font-size: 14px;
+        font-size: 0.9rem;
         text-decoration: none;
-        border: 1px solid var(--border);
-        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
         color: var(--fg);
         cursor: pointer;
-        transition: border-color 0.15s ease, filter 0.15s ease;
+        transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
       }
-      .btn:hover { border-color: var(--accent); }
+      .btn:hover {
+        border-color: color-mix(in oklab, var(--accent) 60%, white);
+        transform: translateY(-1px);
+      }
       .btn-primary {
-        background: linear-gradient(135deg, #4338ca, #0284c7);
-        border-color: rgba(255, 255, 255, 0.16);
-        box-shadow: 0 6px 22px rgba(2, 132, 199, 0.3);
+        background: linear-gradient(135deg var(--in-oklch), #4f46e5, #0284c7);
+        border-color: rgba(255, 255, 255, 0.2);
+        box-shadow: 0 10px 30px rgba(2, 132, 199, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
         color: #ffffff;
       }
-      .btn-primary:hover { filter: brightness(1.07); border-color: rgba(255, 255, 255, 0.28); }
-      .btn-sm {
-        height: 32px;
-        padding: 0 12px;
-        font-size: 12.5px;
-        border-radius: 8px;
+      .btn-primary:hover {
+        filter: brightness(1.09);
+        box-shadow: 0 14px 36px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
       }
-      .cmd-box {
+      .btn-sm {
+        min-block-size: 34px;
+        padding: 5px 13px;
+        font-size: 0.78rem;
+        border-radius: 9px;
+      }
+
+      .cmd-shell {
         display: inline-flex;
         align-items: center;
-        gap: 12px;
-        padding: 8px 10px 8px 16px;
-        border-radius: 11px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        font-family: var(--mono);
-        font-size: 13px;
+        gap: 10px;
         max-width: 100%;
+        padding: 7px 8px 7px 14px;
+        border-radius: 12px;
+        background: rgba(9, 13, 25, 0.86);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--border-strong);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.38);
       }
-      .cmd-box code {
+      .cmd-prompt {
+        color: var(--accent);
+        font-family: var(--mono);
+        font-weight: 700;
+        font-size: 0.82rem;
+        user-select: none;
+        flex-shrink: 0;
+      }
+      .cmd-scroll {
         min-width: 0;
         overflow-x: auto;
-        white-space: nowrap;
         scrollbar-width: none;
+        padding-right: 4px;
       }
-      .cmd-box code::-webkit-scrollbar { display: none; }
-      .playground > *, .grid > *, .two-col > *, .kpi-strip > *, .step-grid > * {
-        min-width: 0;
+      .cmd-scroll::-webkit-scrollbar { display: none; }
+      .cmd-scroll code {
+        background: transparent;
+        padding: 0;
+        font-family: var(--mono);
+        font-size: 0.82rem;
+        color: #e2e8f0;
+        white-space: nowrap;
       }
-
-      /* KPI Strip */
-      .kpi-strip {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 12px;
-        margin: 30px auto 0;
-        max-width: 960px;
-      }
-      .kpi-box {
-        background: color-mix(in srgb, var(--surface) 88%, transparent);
-        border: 1px solid var(--border);
-        border-radius: 13px;
-        padding: 14px 16px;
-        text-align: left;
-      }
-      .kpi-val {
-        font-size: 21px;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        color: var(--fg);
-      }
-      .kpi-lbl {
-        font-size: 12.5px;
+      .hero-meta-links {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        flex-wrap: wrap;
+        font-size: 0.8rem;
         color: var(--fg-2);
-        margin-top: 2px;
       }
+      .hero-meta-links a {
+        color: var(--fg-2);
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .hero-meta-links a:hover { color: var(--accent-bright); }
 
-      .showcase {
-        margin: 28px auto 0;
-        border-radius: 16px;
-        overflow: hidden;
-        border: 1px solid var(--border-strong);
-        box-shadow: 0 26px 68px rgba(0, 0, 0, 0.34);
-        background: var(--surface);
+      /* 3D Perspective Floating Glass Showcase Stage */
+      .showcase-outer {
+        margin: 40px auto 0;
+        max-width: 1060px;
+        perspective: 1400px;
       }
-      .showcase img {
+      .showcase-frame {
+        position: relative;
+        border-radius: var(--radius-xl);
+        padding: 1.5px;
+        background: conic-gradient(
+          from var(--beam-angle),
+          rgba(148, 163, 184, 0.16) 0deg,
+          rgba(148, 163, 184, 0.16) 250deg,
+          rgba(129, 140, 248, 0.85) 305deg,
+          rgba(56, 189, 248, 0.95) 338deg,
+          rgba(148, 163, 184, 0.16) 360deg
+        );
+        box-shadow:
+          0 35px 90px -15px rgba(0, 0, 0, 0.78),
+          0 0 80px -20px rgba(56, 189, 248, 0.28),
+          0 0 110px -30px rgba(99, 102, 241, 0.25);
+        transform-style: preserve-3d;
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        @keyframes spin-beam {
+          to { --beam-angle: 360deg; }
+        }
+        .showcase-frame {
+          animation: spin-beam 9s linear infinite;
+        }
+      }
+      .showcase-inner {
+        border-radius: calc(var(--radius-xl) - 1.5px);
+        background: #080c16;
+        overflow: hidden;
+      }
+      .showcase-chrome {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px 16px;
+        background: rgba(15, 21, 36, 0.94);
+        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+      }
+      .chrome-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.76rem;
+        font-weight: 650;
+        color: #cbd5e1;
+        letter-spacing: -0.01em;
+      }
+      .chrome-title img { border-radius: 5px; }
+      .stage-tabs {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px;
+        border-radius: 10px;
+        background: rgba(4, 6, 13, 0.7);
+        border: 1px solid var(--border);
+      }
+      .stage-tab {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        color: var(--fg-2);
+        font: inherit;
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 7px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .stage-tab[aria-selected="true"] {
+        background: linear-gradient(135deg, rgba(79, 70, 229, 0.85), rgba(2, 132, 199, 0.85));
+        color: #fff;
+      }
+      .chrome-pill {
+        font-family: var(--mono);
+        font-size: 0.72rem;
+        color: var(--ok);
+        background: var(--ok-bg);
+        padding: 3px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .showcase-media {
+        position: relative;
+        background: #0a0f1c;
+      }
+      .showcase-media img {
         display: block;
         width: 100%;
         height: auto;
       }
+      .showcase-media img[hidden] { display: none; }
 
-      /* Section titles */
+      /* KPI Telemetry Strip */
+      .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin: 26px auto 0;
+        max-width: 1060px;
+      }
+      .kpi-box {
+        background: var(--surface);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 16px 18px;
+        text-align: left;
+      }
+      .kpi-val {
+        font-size: 1.35rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        background: linear-gradient(135deg, #ffffff 30%, #7dd3fc 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .kpi-lbl {
+        font-size: 0.8rem;
+        color: var(--fg-2);
+        margin-top: 3px;
+        line-height: 1.4;
+      }
+
+      /* Scroll-Driven Section Reveals (Progressive Enhancement) */
+      @media (prefers-reduced-motion: no-preference) {
+        @supports ((animation-timeline: view()) and (animation-range: entry)) {
+          @keyframes reveal-up {
+            from { opacity: 0.08; transform: translateY(24px) scale(0.985); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+          }
+          .reveal-sec {
+            animation: reveal-up auto linear backwards;
+            animation-timeline: view(block);
+            animation-range: entry 0% entry 28%;
+          }
+        }
+      }
+
+      /* Section Headers */
       .sec-head {
-        margin: 64px 0 22px;
-        max-width: 680px;
+        margin: 84px 0 28px;
+        max-width: 720px;
       }
       .sec-eyebrow {
-        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 0.74rem;
         font-weight: 700;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.1em;
         color: var(--accent);
-        margin-bottom: 6px;
+        margin-bottom: 10px;
       }
       .sec-head h2 {
-        margin: 0 0 8px;
-        font-size: clamp(23px, 3.2vw, 31px);
-        letter-spacing: -0.025em;
-        line-height: 1.2;
+        margin: 0 0 10px;
+        font-size: clamp(1.55rem, 1.1rem + 1.8vw, 2.35rem);
+        font-weight: 780;
+        letter-spacing: -0.03em;
+        line-height: 1.14;
+        text-wrap: balance;
       }
       .sec-head p {
         margin: 0;
         color: var(--fg-2);
-        font-size: 15px;
+        font-size: 0.98rem;
+        max-width: 64ch;
+        text-wrap: pretty;
       }
 
-      /* Live Interactive Playground */
+      /* Interactive Playground (Working Phone + Live Mini App) */
       .playground {
         display: grid;
-        grid-template-columns: 380px 1fr;
-        gap: 18px;
-        align-items: stretch;
+        grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
+        gap: 20px;
+        align-items: start;
+      }
+      .playground > *, .bento > *, .two-col > *, .kpi-strip > *, .step-grid > * {
+        min-width: 0;
       }
       .phone-mock {
-        background: var(--surface);
+        background: linear-gradient(180deg, rgba(16, 23, 40, 0.94), rgba(10, 14, 26, 0.96));
         border: 1px solid var(--border-strong);
-        border-radius: 18px;
+        border-radius: 22px;
         padding: 16px;
         display: flex;
         flex-direction: column;
         gap: 11px;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
       }
       .phone-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding-bottom: 10px;
+        gap: 8px;
+        padding-bottom: 11px;
         border-bottom: 1px solid var(--border);
       }
       .phone-bot {
         display: flex;
         align-items: center;
-        gap: 9px;
+        gap: 10px;
+        min-width: 0;
       }
-      .phone-bot strong { font-size: 13.5px; display: block; line-height: 1.2; }
-      .phone-bot span { font-size: 11.5px; color: var(--ok); font-weight: 600; }
+      .phone-bot strong { font-size: 0.86rem; display: block; line-height: 1.2; }
+      .phone-bot span { font-size: 0.72rem; color: var(--ok); font-weight: 600; }
+      .topic-tag {
+        font-size: 0.7rem;
+        color: var(--accent-bright);
+        background: color-mix(in oklab, var(--accent) 14%, transparent);
+        border: 1px solid color-mix(in oklab, var(--accent) 26%, transparent);
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-family: var(--mono);
+        white-space: nowrap;
+      }
       .tg-bubble {
-        background: var(--surface-2);
+        background: rgba(23, 32, 54, 0.88);
         border: 1px solid var(--border);
-        border-radius: 13px 13px 13px 4px;
+        border-radius: 14px 14px 14px 4px;
         padding: 11px 13px;
-        font-size: 12.5px;
+        font-size: 0.8rem;
       }
       .tg-bubble-user {
         align-self: flex-end;
         background: linear-gradient(135deg, #4338ca, #0284c7);
         color: #fff;
         border: none;
-        border-radius: 13px 13px 4px 13px;
-        padding: 9px 13px;
-        font-size: 12.5px;
-        max-width: 88%;
+        border-radius: 14px 14px 4px 14px;
+        padding: 10px 13px;
+        font-size: 0.8rem;
+        max-width: 92%;
+        box-shadow: 0 8px 20px rgba(2, 132, 199, 0.25);
       }
       .voice-row {
         display: flex;
         align-items: center;
         gap: 10px;
       }
-      .play-circle {
-        width: 32px;
-        height: 32px;
+      .play-btn {
+        appearance: none;
+        border: 0;
+        width: 34px;
+        height: 34px;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.22);
+        color: #fff;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
+        cursor: pointer;
+        font-size: 12px;
+        transition: transform 0.15s ease, background 0.15s ease;
       }
-      .play-circle-bot {
-        background: color-mix(in srgb, var(--accent) 18%, transparent);
-        color: var(--accent);
+      .play-btn:hover { transform: scale(1.06); background: rgba(255, 255, 255, 0.32); }
+      .play-btn-bot {
+        background: color-mix(in oklab, var(--accent) 20%, transparent);
+        color: var(--accent-bright);
       }
+      .play-btn-bot:hover { background: color-mix(in oklab, var(--accent) 32%, transparent); }
       .wave-bars {
         display: flex;
         align-items: center;
-        gap: 2.5px;
-        height: 20px;
+        gap: 3px;
+        height: 22px;
       }
       .wave-bars i {
         display: block;
         width: 3px;
         border-radius: 2px;
         background: currentColor;
-        opacity: 0.85;
+        opacity: 0.6;
+        transition: transform 0.2s ease, opacity 0.2s ease;
+      }
+      .voice-playing .wave-bars i {
+        opacity: 1;
+        animation: wave-bounce 0.55s ease-in-out infinite alternate;
+      }
+      .voice-playing .wave-bars i:nth-child(2n) { animation-delay: 0.12s; }
+      .voice-playing .wave-bars i:nth-child(3n) { animation-delay: 0.24s; }
+      .voice-playing .wave-bars i:nth-child(4n) { animation-delay: 0.36s; }
+      @keyframes wave-bounce {
+        from { transform: scaleY(0.45); }
+        to { transform: scaleY(1.25); }
+      }
+      .tg-page-body {
+        color: #cbd5e1;
+        margin-top: 5px;
+        line-height: 1.48;
+        font-size: 0.78rem;
       }
       .tg-kb {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 5px;
-        margin-top: 7px;
+        gap: 6px;
+        margin-top: 8px;
       }
       .tg-kb-3 { grid-template-columns: 1fr 1fr 1fr; }
       .tg-key {
-        background: var(--surface-3);
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        padding: 6px 8px;
+        appearance: none;
+        background: rgba(34, 46, 76, 0.92);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        border-radius: 8px;
+        padding: 7px 6px;
         text-align: center;
-        font-size: 11.5px;
+        font: inherit;
+        font-size: 0.73rem;
         font-weight: 600;
-        color: var(--fg);
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        color: #f1f5f9;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
       }
+      .tg-key:hover {
+        background: rgba(56, 189, 248, 0.18);
+        border-color: color-mix(in oklab, var(--accent) 50%, transparent);
+      }
+      .tg-key:active { transform: scale(0.98); }
       .tg-key-accent {
-        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-        color: var(--accent);
+        border-color: color-mix(in oklab, var(--accent) 45%, transparent);
+        color: var(--accent-bright);
+      }
+      .tg-key[aria-pressed="true"] {
+        background: color-mix(in oklab, var(--accent) 22%, transparent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      .phone-toast {
+        font-size: 0.73rem;
+        padding: 7px 10px;
+        border-radius: 9px;
+        background: var(--ok-bg);
+        color: var(--ok);
+        border: 1px solid rgba(74, 222, 128, 0.25);
+        font-weight: 600;
+        text-align: center;
       }
 
+      /* Right Live Mini App Card */
       .viewer-frame-card {
-        background: var(--surface);
+        background: #0b101d;
         border: 1px solid var(--border-strong);
-        border-radius: 18px;
+        border-radius: 22px;
         overflow: hidden;
         display: flex;
         flex-direction: column;
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
       }
       .viewer-bar {
-        padding: 11px 14px;
-        background: var(--surface-2);
+        padding: 12px 14px;
+        background: rgba(15, 22, 38, 0.95);
         border-bottom: 1px solid var(--border);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        flex-wrap: wrap;
       }
+      /* Single-row scrollable tablist per Modern Web Guidance */
       .demo-tabs {
         display: flex;
         align-items: center;
         gap: 6px;
-        flex-wrap: wrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        scroll-snap-type: inline proximity;
+        min-width: 0;
+        flex: 1;
       }
+      .demo-tabs::-webkit-scrollbar { display: none; }
       .demo-tab {
         appearance: none;
-        height: 31px;
-        padding: 0 12px;
-        border-radius: 8px;
+        position: relative;
+        flex: none;
+        scroll-snap-align: start;
+        min-block-size: 34px;
+        padding: 6px 13px;
+        border-radius: 9px;
         border: 1px solid var(--border);
-        background: var(--surface);
+        background: rgba(9, 13, 25, 0.75);
         color: var(--fg-2);
         font: inherit;
-        font-size: 12.5px;
+        font-size: 0.79rem;
         font-weight: 600;
         cursor: pointer;
+        white-space: nowrap;
+        transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
       }
+      .demo-tab:hover { color: var(--fg); border-color: var(--border-strong); }
       .demo-tab[aria-selected="true"] {
         background: linear-gradient(135deg, #4338ca, #0284c7);
-        border-color: transparent;
+        border-color: rgba(255, 255, 255, 0.18);
         color: #ffffff;
+      }
+      .demo-tab[aria-selected="true"]::after {
+        content: "";
+        position: absolute;
+        inset: auto 10px 0;
+        border-block-end: 2px solid #7dd3fc;
       }
       .viewer-iframe {
         width: 100%;
-        height: 440px;
+        height: 460px;
         border: 0;
-        background: var(--bg);
+        background: #080c15;
+        display: block;
+        transition: height 0.2s ease;
       }
 
-      /* Bento Grid */
-      .grid {
+      /* Spotlight Bento Grid */
+      .bento {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
-        gap: 15px;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 16px;
       }
       .card {
-        background: var(--surface);
+        position: relative;
+        grid-column: span 2;
+        background: linear-gradient(160deg, rgba(17, 24, 42, 0.88), rgba(10, 14, 26, 0.92));
         border: 1px solid var(--border);
-        border-radius: 15px;
-        padding: 21px;
-        transition: border-color 0.15s ease;
+        border-radius: 18px;
+        padding: 24px;
+        overflow: hidden;
+        transition: border-color 0.2s ease, transform 0.2s ease;
       }
-      .card:hover { border-color: var(--border-strong); }
+      .card-wide {
+        grid-column: span 3;
+      }
+      .card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          380px circle at var(--mx, 50%) var(--my, 0%),
+          rgba(56, 189, 248, 0.13),
+          transparent 65%
+        );
+        opacity: 0;
+        transition: opacity 0.25s ease;
+        pointer-events: none;
+      }
+      .card:hover {
+        border-color: color-mix(in oklab, var(--accent) 42%, var(--border));
+        transform: translateY(-2px);
+      }
+      .card:hover::before { opacity: 1; }
       .icon-badge {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        background: var(--icon-bg);
-        color: var(--accent);
-        margin-bottom: 13px;
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, rgba(79, 70, 229, 0.24), rgba(56, 189, 248, 0.2));
+        border: 1px solid color-mix(in oklab, var(--accent) 28%, transparent);
+        color: var(--accent-bright);
+        margin-bottom: 14px;
       }
       .card h3 {
-        margin: 0 0 7px;
-        font-size: 15.5px;
-        letter-spacing: -0.01em;
+        margin: 0 0 8px;
+        font-size: 1.04rem;
+        font-weight: 720;
+        letter-spacing: -0.015em;
       }
       .card p {
         margin: 0;
         color: var(--fg-2);
-        font-size: 13.8px;
+        font-size: 0.88rem;
+        line-height: 1.58;
+        text-wrap: pretty;
       }
       code {
         font-family: var(--mono);
-        font-size: 0.9em;
-        padding: 1px 5px;
-        border-radius: 5px;
-        background: var(--surface-2);
+        font-size: 0.86em;
+        padding: 1.5px 6px;
+        border-radius: 6px;
+        background: rgba(30, 41, 59, 0.85);
+        color: #e2e8f0;
       }
 
-      /* Architecture Comparison Table */
+      /* Architecture Comparison Table (Responsive) */
       .table-region {
         overflow-x: auto;
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 15px;
+        border-radius: 18px;
       }
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 13.5px;
-        min-width: 620px;
+        font-size: 0.88rem;
       }
       th, td {
         text-align: left;
-        padding: 13px 16px;
+        padding: 14px 18px;
         border-bottom: 1px solid var(--border);
       }
       th {
-        background: var(--surface-2);
+        background: rgba(18, 26, 44, 0.95);
         font-weight: 700;
-        font-size: 12.5px;
+        font-size: 0.8rem;
         letter-spacing: 0.02em;
+        color: #cbd5e1;
+        text-wrap: balance;
+      }
+      .col-highlight {
+        background: rgba(56, 189, 248, 0.06);
       }
       tr:last-child td { border-bottom: none; }
       .good-pill {
         display: inline-block;
-        padding: 2px 8px;
+        padding: 3px 10px;
         border-radius: 999px;
         background: var(--ok-bg);
         color: var(--ok);
         font-weight: 650;
-        font-size: 12px;
+        font-size: 0.78rem;
       }
 
-      /* Commands & Tools 2-col */
+      /* Commands & Tools 2-Col (Clean Left-Aligned Grid — Zero Jagged Right Wrapping) */
       .two-col {
         display: grid;
-        grid-template-columns: 1.15fr 0.85fr;
-        gap: 16px;
-        margin-top: 16px;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        margin-top: 18px;
       }
+      .two-col .card { grid-column: auto; }
       .cmd-list {
         list-style: none;
-        margin: 12px 0 0;
+        margin: 16px 0 0;
         padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 11px;
       }
       .cmd-list li {
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(128px, auto) 1fr;
         align-items: baseline;
-        justify-content: space-between;
         gap: 12px;
-        padding-bottom: 8px;
+        padding-bottom: 11px;
         border-bottom: 1px solid var(--border);
-        font-size: 13px;
+        font-size: 0.84rem;
       }
       .cmd-list li:last-child { border-bottom: none; padding-bottom: 0; }
-      .cmd-list span { color: var(--fg-2); text-align: right; }
-
-      /* Setup */
-      .steps {
-        margin-top: 56px;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 18px;
-        padding: 30px;
+      .cmd-list li > code {
+        justify-self: start;
+        white-space: nowrap;
+        color: var(--accent-bright);
+        background: color-mix(in oklab, var(--accent) 12%, rgba(15, 23, 42, 0.8));
+        border: 1px solid color-mix(in oklab, var(--accent) 24%, transparent);
       }
-      .steps h2 { margin: 0 0 8px; font-size: 23px; letter-spacing: -0.02em; }
-      .steps-sub { margin: 0 0 22px; color: var(--fg-2); font-size: 14.5px; }
+      .cmd-list li > span {
+        color: var(--fg-2);
+        text-align: left;
+      }
+
+      /* 20-Second Setup Section */
+      .steps {
+        margin-top: 72px;
+        background: linear-gradient(155deg, rgba(16, 24, 44, 0.9), rgba(8, 12, 24, 0.95));
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-xl);
+        padding: 34px;
+      }
+      .steps h2 {
+        margin: 0 0 8px;
+        font-size: clamp(1.4rem, 1rem + 1.5vw, 1.9rem);
+        letter-spacing: -0.025em;
+        text-wrap: balance;
+      }
+      .steps-sub {
+        margin: 0 0 24px;
+        color: var(--fg-2);
+        font-size: 0.94rem;
+      }
       .step-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 15px;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
       }
       .step {
-        background: var(--surface-2);
+        background: rgba(10, 15, 28, 0.78);
         border: 1px solid var(--border);
-        border-radius: 13px;
-        padding: 18px;
+        border-radius: 14px;
+        padding: 20px;
       }
       .step-num {
         display: inline-flex;
-        width: 27px;
-        height: 27px;
+        width: 28px;
+        height: 28px;
         border-radius: 50%;
         align-items: center;
         justify-content: center;
-        background: linear-gradient(135deg, var(--indigo), var(--accent));
+        background: linear-gradient(135deg, #4f46e5, #0284c7);
         color: #fff;
         font-weight: 750;
-        font-size: 13px;
-        margin-bottom: 10px;
+        font-size: 0.82rem;
+        margin-bottom: 12px;
       }
+      .step strong { display: block; font-size: 0.95rem; }
       .step p {
         margin: 6px 0 0;
         color: var(--fg-2);
-        font-size: 13.5px;
+        font-size: 0.84rem;
+        line-height: 1.55;
       }
       .wizard-shot {
-        margin-top: 22px;
-        border-radius: 13px;
+        margin-top: 24px;
+        border-radius: 15px;
         overflow: hidden;
-        border: 1px solid var(--border);
-        max-width: 820px;
+        border: 1px solid var(--border-strong);
+        max-width: 860px;
+        background: #090d19;
+        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
       }
       .wizard-shot img {
         display: block;
@@ -585,76 +1040,154 @@
       }
 
       footer {
-        margin-top: 64px;
-        padding-top: 22px;
+        margin-top: 72px;
+        padding-top: 24px;
         border-top: 1px solid var(--border);
         display: flex;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 12px;
-        font-size: 12.8px;
+        gap: 14px;
+        font-size: 0.8rem;
         color: var(--fg-2);
       }
       footer a { color: var(--fg-2); text-decoration: none; }
-      footer a:hover { color: var(--accent); }
+      footer a:hover { color: var(--accent-bright); }
 
-      @media (max-width: 920px) {
+      /* Tablet Breakpoint */
+      @media (max-width: 960px) {
         .playground { grid-template-columns: 1fr; }
+        .bento { grid-template-columns: repeat(2, 1fr); }
+        .card, .card-wide { grid-column: span 1; }
         .two-col { grid-template-columns: 1fr; }
         .kpi-strip { grid-template-columns: repeat(2, 1fr); }
       }
-      @media (max-width: 640px) {
-        .topbar-inner { flex-wrap: wrap; gap: 8px; padding: 11px 16px; }
-        .nav-links { gap: 12px; font-size: 12.5px; flex-wrap: wrap; }
-        .wrap { padding: 8px 16px 56px; }
-        .hero { padding: 24px 0 20px; }
-        .badge { font-size: 11.5px; padding: 5px 11px; max-width: 100%; }
-        h1 { font-size: 30px; }
-        .lead { font-size: 15px; }
+
+      /* Mobile Breakpoint (Zero Cramping, Single-Row 56px Header, Stacked Tables) */
+      @media (max-width: 680px) {
+        .topbar-inner { padding: 10px 14px; gap: 8px; }
+        .brand { font-size: 0.88rem; gap: 7px; }
+        .brand img { width: 24px; height: 24px; }
+        .nav-hide-mobile { display: none !important; }
+        .nav-links { gap: 8px; font-size: 0.78rem; }
+        .nav-cta { padding: 5px 10px; font-size: 0.76rem; }
+        .wrap { padding: 0 16px; }
+        .hero-stage { padding: 28px 0 22px; }
+        .hero-backdrop { height: 560px; }
+        .badge { font-size: 0.72rem; padding: 5px 12px; }
         .cta-row { flex-direction: column; align-items: stretch; }
-        .cta-row .btn { min-height: 44px; width: 100%; }
-        .cmd-box { display: flex; justify-content: space-between; width: 100%; font-size: 11.5px; padding: 7px 8px 7px 12px; }
-        .cmd-box code { flex: 1; text-align: left; }
-        .kpi-strip { grid-template-columns: 1fr 1fr; gap: 9px; }
-        .steps { padding: 18px; }
-        .viewer-iframe { height: 420px; }
+        .cta-row .btn { width: 100%; }
+        .cmd-shell { display: flex; width: 100%; }
+        .cmd-scroll {
+          flex: 1;
+          -webkit-mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+          mask-image: linear-gradient(to right, #000 84%, transparent 100%);
+          padding-right: 14px;
+        }
+        .chrome-title, .chrome-pill { display: none; }
+        .showcase-chrome { padding: 9px 10px; }
+        .stage-tabs { width: 100%; justify-content: space-between; }
+        .stage-tab { flex: 1; text-align: center; padding: 6px 10px; font-size: 0.75rem; }
+        .full-tab-label { display: none; }
+        .demo-tabs {
+          -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+          mask-image: linear-gradient(to right, #000 90%, transparent 100%);
+          padding-right: 16px;
+        }
+        .kpi-strip { grid-template-columns: 1fr 1fr; gap: 10px; }
+        .kpi-box { padding: 13px 14px; }
+        .kpi-val { font-size: 1.15rem; }
+        .sec-head { margin: 54px 0 20px; }
+        .bento { grid-template-columns: 1fr; }
+        .step-grid { grid-template-columns: 1fr; }
+        .steps { padding: 20px; }
+        .cmd-list li {
+          grid-template-columns: 1fr;
+          gap: 5px;
+        }
+        /* Mobile-friendly stacked comparison cards (Bridge for Telegram always visible!) */
+        .table-region { overflow: visible; background: transparent; border: 0; }
+        table, thead, tbody, tr, td { display: block; width: 100%; }
+        thead { display: none; }
+        tr {
+          background: var(--surface);
+          border: 1px solid var(--border);
+          border-radius: 14px;
+          padding: 13px 14px;
+          margin-bottom: 10px;
+        }
+        td {
+          padding: 5px 0;
+          border: 0;
+          display: flex;
+          justify-content: space-between;
+          align-items: baseline;
+          gap: 10px;
+          font-size: 0.82rem;
+        }
+        td:first-child {
+          font-size: 0.92rem;
+          padding-bottom: 8px;
+          margin-bottom: 6px;
+          border-bottom: 1px solid var(--border);
+        }
+        td[data-label]::before {
+          content: attr(data-label);
+          color: var(--fg-3);
+          font-size: 0.74rem;
+          font-weight: 600;
+          flex-shrink: 0;
+        }
+        .col-highlight { background: transparent; }
       }
     </style>
   </head>
   <body>
+    <div id="scroll-progress" aria-hidden="true"></div>
+
     <div class="topbar">
       <nav class="topbar-inner" aria-label="Primary">
         <a class="brand" href="./">
-          <img src="logo.png" width="30" height="30" alt="" />
+          <img src="logo.png" width="28" height="28" alt="" />
           Bridge for Telegram
         </a>
         <div class="nav-links">
-          <a href="#playground">Live Mini App</a>
-          <a href="#features">Capabilities</a>
-          <a href="#architecture">Architecture</a>
-          <a href="#setup">20s Setup</a>
-          <a href="privacy.html">Privacy</a>
+          <a class="nav-hide-mobile" href="#playground">Live Mini App</a>
+          <a class="nav-hide-mobile" href="#features">Capabilities</a>
+          <a class="nav-hide-mobile" href="#architecture">Architecture</a>
+          <a class="nav-hide-mobile" href="privacy.html">Privacy</a>
           <a href="https://github.com/zyr3x/antigravity-telegram-bridge">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.06.79 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
             </svg>
             GitHub
           </a>
+          <a class="nav-cta" href="#setup">20s Setup</a>
         </div>
       </nav>
     </div>
 
-    <div class="wrap">
-      <header class="hero">
+    <!-- Cinematic Atmospheric Hero Stage -->
+    <section class="hero-stage">
+      <div class="hero-backdrop" aria-hidden="true">
+        <picture>
+          <source srcset="hero-bg.webp" type="image/webp" />
+          <img src="hero-bg.jpg" width="1344" height="756" alt="" fetchpriority="high" decoding="async" />
+        </picture>
+      </div>
+      <div class="ambient-canvas-wrap" id="ambient-wrap" aria-hidden="true">
+        <canvas id="ambient-canvas"></canvas>
+      </div>
+
+      <div class="wrap hero-inner">
         <div class="badge">
           <span class="pulse-dot" aria-hidden="true"></span>
-          Antigravity Plugin · v2.4 · Local-First · Zero Idle Tokens
+          Antigravity Plugin · v2.4 · 100% Local · 0 Idle Tokens
         </div>
         <h1>
-          Turn Telegram into a <span class="grad-text">zero-server UI, voice &amp; multi-chat cockpit</span> for AI agents
+          Turn Telegram into a <span class="grad-text">zero-server UI, voice &amp; multi-chat cockpit</span>
         </h1>
         <p class="lead">
-          Render interactive Mini App tables, charts, Git diffs &amp; 1-tap forms, speak in both directions with 48 kHz Opus voice &amp; neural TTS, map Forum Topics 1:1 to agent workspaces, and capture mobile albums into desktop prompt pills — at 0 idle LLM tokens.
+          Launch interactive Mini App tables, KPI charts, Git diffs &amp; 1-tap forms straight inside Telegram, talk in both directions with 48 kHz Opus voice &amp; neural TTS, and map Forum Topics 1:1 to agent workspaces — with zero servers and zero idle LLM tokens.
         </p>
 
         <div class="cta-row">
@@ -666,34 +1199,68 @@
           </a>
           <a class="btn" href="#playground">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 9h6v6H9z"/>
+              <polygon points="5 3 19 12 5 21 5 3"/>
             </svg>
             Try Live Mini App
           </a>
-          <a class="btn" href="https://github.com/zyr3x/antigravity-telegram-bridge">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.06.79 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
-            </svg>
-            GitHub · v2.4.0
-          </a>
-          <a
-            class="btn"
-            href="antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/telegram-bridge"
-            title="Opens the Antigravity Marketplace (direct card activates once listed)"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
-            </svg>
-            Open in Antigravity
-          </a>
         </div>
 
-        <div class="cmd-box">
-          <code id="install-cmd" style="background:transparent;padding:0">agy plugin install https://github.com/zyr3x/antigravity-telegram-bridge</code>
+        <div class="cmd-shell">
+          <span class="cmd-prompt" aria-hidden="true">$</span>
+          <div class="cmd-scroll">
+            <code id="install-cmd">agy plugin install https://github.com/zyr3x/antigravity-telegram-bridge</code>
+          </div>
           <button type="button" class="btn btn-sm" id="copy-btn">Copy</button>
         </div>
 
-        <div class="kpi-strip" aria-label="Key capabilities">
+        <div class="hero-meta-links">
+          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/releases/latest">Latest Release v2.4.0 ↗</a>
+          <a href="antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/telegram-bridge">Open in Antigravity ↗</a>
+          <a href="privacy.html">Local-First Privacy</a>
+        </div>
+
+        <!-- 3D Floating Glass Showcase Stage -->
+        <div class="showcase-outer">
+          <div class="showcase-frame" id="showcase-frame">
+            <div class="showcase-inner">
+              <div class="showcase-chrome">
+                <span class="chrome-title">
+                  <img src="logo.png" width="18" height="18" alt="" />
+                  MCP App Preview
+                </span>
+                <div class="stage-tabs" role="tablist" aria-label="Dashboard preview views">
+                  <button type="button" class="stage-tab" role="tab" aria-selected="true" data-shot="dashboard">Live Dashboard</button>
+                  <button type="button" class="stage-tab" role="tab" aria-selected="false" data-shot="wizard">20s 1-Tap Setup</button>
+                </div>
+                <span class="chrome-pill">● Sidecar · 0 idle tok</span>
+              </div>
+              <div class="showcase-media">
+                <img
+                  id="shot-dashboard"
+                  src="preview.png"
+                  alt="Bridge for Telegram Dashboard showing Live KPIs, Capture-to-Prompt Side Panel Inbox, and Multi-Chat Forum Topics Router"
+                  width="2720"
+                  height="1760"
+                  fetchpriority="high"
+                  decoding="async"
+                />
+                <img
+                  id="shot-wizard"
+                  src="preview-setup.png"
+                  alt="20-second 1-Tap Pairing Setup Wizard inside Bridge for Telegram dashboard"
+                  width="1720"
+                  height="1220"
+                  fetchpriority="low"
+                  loading="lazy"
+                  decoding="async"
+                  hidden
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-strip" aria-label="Key metrics">
           <div class="kpi-box">
             <div class="kpi-val">0 Tokens</div>
             <div class="kpi-lbl">Idle long-polling &amp; local /menu, /chats, /voice</div>
@@ -703,101 +1270,102 @@
             <div class="kpi-lbl">Sortable Table, KPI Chart, Git Diff, Cards, Form</div>
           </div>
           <div class="kpi-box">
-            <div class="kpi-val">2-Way Voice</div>
-            <div class="kpi-lbl">48 kHz Opus waveform bubbles + neural TTS</div>
+            <div class="kpi-val">2-Way Opus</div>
+            <div class="kpi-lbl">48 kHz voice bubbles, video circles &amp; neural TTS</div>
           </div>
           <div class="kpi-box">
             <div class="kpi-val">100% Local</div>
-            <div class="kpi-lbl">No webhooks, no ngrok, no relay servers</div>
+            <div class="kpi-lbl">No VPS, no webhooks, no ngrok, no relay servers</div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <figure class="showcase" aria-label="Bridge for Telegram interactive MCP App Dashboard preview">
-          <img src="preview.png" alt="Bridge for Telegram Dashboard showing Live KPIs, Capture-to-Prompt Side Panel Inbox, and Multi-Chat Forum Topics Router" width="1320" height="820" />
-        </figure>
-      </header>
-
-      <!-- Live Interactive Mini App & Voice Playground -->
-      <section id="playground">
+    <main class="wrap main-wrap">
+      <!-- Interactive Telegram + Live Mini App Playground -->
+      <section id="playground" class="reveal-sec">
         <div class="sec-head">
-          <div class="sec-eyebrow">Interactive Playground</div>
-          <h2>Rich UI replies, Opus voice bubbles &amp; in-place menus — zero backend servers</h2>
+          <div class="sec-eyebrow">Interactive Cockpit</div>
+          <h2>Click the chat buttons — drive the real zero-server Mini App live</h2>
           <p>
-            Click the tabs on the right to interact with the real static Mini App viewer (<code>view.html#p=…</code>). Compressed DEFLATE payloads live entirely inside the URL <code>#hash</code> fragment — per RFC 3986, nothing is ever transmitted to any server.
+            Flip response pages, play Opus voice waveforms, switch <code>/voice</code> modes on the left, or explore all 5 real <code>view.html#p=…</code> widgets on the right. Per RFC 3986, URL <code>#hash</code> fragments never leave your device.
           </p>
         </div>
 
         <div class="playground">
-          <div class="phone-mock" aria-label="Simulated Telegram mobile conversation">
+          <div class="phone-mock" aria-label="Interactive Telegram mobile preview">
             <div class="phone-top">
               <div class="phone-bot">
-                <img src="logo.png" width="28" height="28" alt="" style="border-radius:7px" />
+                <img src="logo.png" width="30" height="30" alt="" style="border-radius:8px" />
                 <div>
                   <strong>Bridge for Telegram</strong>
-                  <span>● online · 0 idle tokens</span>
+                  <span id="phone-status">● online · voice: Auto</span>
                 </div>
               </div>
-              <span style="font-size:11px;color:var(--fg-2);font-family:var(--mono)">#backend-api</span>
+              <span class="topic-tag">#backend-api</span>
             </div>
 
-            <div class="tg-bubble-user">
+            <div class="tg-bubble-user" id="voice-user-box">
               <div class="voice-row">
-                <span class="play-circle" aria-hidden="true">▶</span>
+                <button type="button" class="play-btn" data-voice="user" aria-label="Play incoming voice demo">▶</button>
                 <div>
                   <div class="wave-bars" aria-hidden="true">
-                    <i style="height:7px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:11px"></i><i style="height:17px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:15px"></i><i style="height:18px"></i><i style="height:12px"></i><i style="height:8px"></i><i style="height:16px"></i><i style="height:10px"></i>
+                    <i style="height:7px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:11px"></i><i style="height:17px"></i><i style="height:21px"></i><i style="height:9px"></i><i style="height:15px"></i><i style="height:19px"></i><i style="height:12px"></i><i style="height:8px"></i><i style="height:16px"></i><i style="height:10px"></i>
                   </div>
-                  <div style="font-size:10.5px;opacity:0.86">0:06 · Voice note (.ogg Opus)</div>
+                  <div style="font-size:0.7rem;opacity:0.9"><span id="voice-user-time">0:06</span> · Incoming Opus Voice</div>
                 </div>
               </div>
             </div>
 
             <div class="tg-bubble">
-              <strong>📊 Service Health &amp; Release Diff Ready</strong>
-              <div style="color:var(--fg-2);margin-top:3px">
-                All 15 tests green, latency nominal. Long breakdown collapsed into 1 flip-page card:
+              <strong id="deck-title">📊 Service Health &amp; Telemetry Ready</strong>
+              <div class="tg-page-body" id="deck-body">
+                All 15 tests green, Sidecar polling at 0 idle tokens. Long report collapsed into a single flip-page card:
               </div>
               <div class="tg-kb tg-kb-3">
-                <span class="tg-key">◀ Prev</span>
-                <span class="tg-key">📄 1 / 3</span>
-                <span class="tg-key">Next ▶</span>
+                <button type="button" class="tg-key" id="deck-prev">◀ Prev</button>
+                <button type="button" class="tg-key" id="deck-ind" disabled style="cursor:default">📄 1 / 3</button>
+                <button type="button" class="tg-key" id="deck-next">Next ▶</button>
               </div>
               <div class="tg-kb">
-                <span class="tg-key tg-key-accent">✨ Open Mini App</span>
-                <span class="tg-key">📊 Git Diff</span>
-                <span class="tg-key">✅ Proceed</span>
-                <span class="tg-key">📥 Full .md</span>
+                <button type="button" class="tg-key tg-key-accent" data-jump="table">✨ Open Table</button>
+                <button type="button" class="tg-key" data-jump="diff">🧩 Git Diff</button>
+                <button type="button" class="tg-key" data-jump="cards">🗂 Routes</button>
+                <button type="button" class="tg-key" data-jump="form">🎛 Deploy Form</button>
               </div>
             </div>
 
-            <div class="tg-bubble">
+            <div class="tg-bubble" id="voice-bot-box">
               <div class="voice-row">
-                <span class="play-circle play-circle-bot" aria-hidden="true">▶</span>
+                <button type="button" class="play-btn play-btn-bot" data-voice="bot" aria-label="Play synthesized TTS reply demo">▶</button>
                 <div>
                   <div class="wave-bars" style="color:var(--accent)" aria-hidden="true">
-                    <i style="height:9px"></i><i style="height:16px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:11px"></i><i style="height:17px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i>
+                    <i style="height:9px"></i><i style="height:16px"></i><i style="height:21px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:11px"></i><i style="height:17px"></i><i style="height:21px"></i><i style="height:13px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i>
                   </div>
-                  <div style="font-size:11px;color:var(--fg-2)">0:08 · Synthesized Opus Voice Reply · <code>/voice</code></div>
+                  <div style="font-size:0.71rem;color:var(--fg-2)"><span id="voice-bot-time">0:08</span> · Neural Opus TTS Reply</div>
                 </div>
               </div>
               <div class="tg-kb">
-                <span class="tg-key">🎤 Auto: Voice→Voice</span>
-                <span class="tg-key">🔇 Off: Text Only</span>
-                <span class="tg-key">📋 Chats (◀ / ▶)</span>
-                <span class="tg-key">⬅️ Control Menu</span>
+                <button type="button" class="tg-key" data-voice-mode="Auto" aria-pressed="true">🎤 Auto Voice</button>
+                <button type="button" class="tg-key" data-voice-mode="Off (Text)" aria-pressed="false">🔇 Text Only</button>
+                <button type="button" class="tg-key" data-jump="chart">📈 Savings</button>
+                <button type="button" class="tg-key" id="btn-approve">✅ Approve</button>
               </div>
             </div>
+
+            <div class="phone-toast" id="phone-toast" hidden></div>
           </div>
 
           <div class="viewer-frame-card">
             <div class="viewer-bar">
               <div class="demo-tabs" role="tablist" aria-label="Live Mini App widget demos">
-                <button type="button" class="demo-tab" role="tab" aria-selected="true" data-demo="table">📊 Sortable Table</button>
-                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="chart">📈 KPI Chart</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="true" data-demo="table">📊 Table</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="chart">📈 Chart</button>
                 <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="diff">🧩 Git Diff</button>
-                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="form">🎛 1-Tap Form</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="cards">🗂 Cards</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="form">🎛 Form</button>
               </div>
-              <a class="btn btn-sm" id="open-full-demo" href="view.html" target="_blank" rel="noopener">Open Full Tab ↗</a>
+              <a class="btn btn-sm" id="open-full-demo" href="view.html" target="_blank" rel="noopener" aria-label="Open Mini App in full tab"><span class="full-tab-label">Full Tab </span>↗</a>
             </div>
             <iframe
               id="demo-iframe"
@@ -808,33 +1376,33 @@
         </div>
       </section>
 
-      <!-- 8-Card Bento Feature Grid -->
-      <section id="features">
+      <!-- Cursor-Spotlight Bento Feature Grid -->
+      <section id="features" class="reveal-sec">
         <div class="sec-head">
-          <div class="sec-eyebrow">Built for Daily Engineering Workflows</div>
-          <h2>Everything an AI team needs inside Telegram</h2>
-          <p>Designed around event hooks, local background sidecars, and multimodal files rather than token-draining polling loops.</p>
+          <div class="sec-eyebrow">Built for Daily Engineering</div>
+          <h2>Everything an AI engineering workflow needs inside Telegram</h2>
+          <p>Engineered around native lifecycle hooks, a local Sidecar daemon, and multimodal files — never token-burning polling loops.</p>
         </div>
 
-        <div class="grid">
-          <article class="card">
+        <div class="bento" id="bento-grid">
+          <article class="card card-wide">
             <div class="icon-badge" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
               </svg>
             </div>
-            <h3>Zero Idle Tokens</h3>
-            <p>A lightweight Node.js Sidecar handles <code>getUpdates</code> long-polling at 0 LLM tokens. Lifecycle hooks deliver final answers and live tool progress straight from transcripts.</p>
+            <h3>Zero Idle Tokens (100% Event-Driven)</h3>
+            <p>A lightweight Node.js Sidecar holds native Telegram <code>getUpdates</code> long-polling at 0 LLM tokens and executes <code>/menu</code>, <code>/chats</code>, <code>/model</code>, and <code>/voice</code> locally. Lifecycle hooks stream live tool progress and deliver final replies straight from transcripts with zero extra tool calls.</p>
           </article>
 
-          <article class="card">
+          <article class="card card-wide">
             <div class="icon-badge" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/>
               </svg>
             </div>
-            <h3>Zero-Server Mini App Views</h3>
-            <p>Call <code>telegram_ui</code> to open sortable tables (with CSV copy), KPI charts, collapsible Git diffs, card boards, and 1-tap forms natively inside Telegram.</p>
+            <h3>Zero-Server Telegram Mini App Views</h3>
+            <p>Agents call <code>telegram_ui</code> to open sortable tables (with CSV export), KPI bar charts, collapsible syntax-colored Git diffs, filterable card boards, and 1-tap return forms natively inside Telegram — DEFLATE-compressed inside <code>#hash</code> fragments with automatic offline <code>.html</code> fallback.</p>
           </article>
 
           <article class="card">
@@ -843,8 +1411,8 @@
                 <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
               </svg>
             </div>
-            <h3>2-Way Voice, Video Circles &amp; TTS</h3>
-            <p>Send voice notes or round video circles (<code>video_note</code>) and get playable 48 kHz Opus waveform replies via studio TTS or zero-key local OS speech synthesis.</p>
+            <h3>2-Way Opus Voice &amp; Video Circles</h3>
+            <p>Send voice notes or round video circles (<code>video_note</code>) and receive playable 48 kHz Opus waveform bubbles via Gemini 3.8 TTS or zero-key local OS speech synthesis.</p>
           </article>
 
           <article class="card">
@@ -854,7 +1422,7 @@
               </svg>
             </div>
             <h3>In-Place Paginated Control Menu</h3>
-            <p>Browse up to 60 sessions in <code>/chats</code>, switch live <code>agy models</code>, or set per-chat <code>/voice</code> modes (<code>Auto</code>, <code>Off</code>, <code>Always</code>, <code>Voice Only</code>) with <code>◀ / ▶ / ⬅️ Back</code>.</p>
+            <p>Browse up to 60 sessions in <code>/chats</code>, pick live <code>agy models</code>, and tune per-chat <code>/voice</code> modes (<code>Auto</code>, <code>Off</code>, <code>Always</code>, <code>Voice Only</code>) inside one clean message.</p>
           </article>
 
           <article class="card">
@@ -864,7 +1432,7 @@
               </svg>
             </div>
             <h3>Multi-Chat &amp; Forum Topics</h3>
-            <p>Map Supergroup Forum Topics 1:1 to isolated workspaces (<code>#backend</code>, <code>#frontend</code>, <code>#ops</code>), enable <code>@mention</code> mode in shared team chats, and use Reply-to-Route.</p>
+            <p>Bind Supergroup Forum Topics 1:1 to isolated workspaces (<code>#backend</code>, <code>#frontend</code>, <code>#ops</code>), enable <code>@mention</code> mode in team groups, and steer history via Reply-to-Route.</p>
           </article>
 
           <article class="card">
@@ -875,7 +1443,7 @@
               </svg>
             </div>
             <h3>Capture Inbox &amp; Album Coalescing</h3>
-            <p>Drop multi-photo albums, iPhone <code>.mov</code> videos, PDFs, or GPS pins into Telegram — albums merge into 1 prompt or wait in the side panel for 1-click <strong>Attach to Prompt</strong>.</p>
+            <p>Drop multi-photo albums, iPhone <code>.mov</code> videos, PDFs, or GPS pins into Telegram — albums coalesce into 1 turn or stage in the side panel for 1-click <strong>Attach to Prompt</strong>.</p>
           </article>
 
           <article class="card">
@@ -884,8 +1452,8 @@
                 <rect x="3" y="5" width="18" height="14" rx="3"/><path d="m9 12 2 2 4-4"/>
               </svg>
             </div>
-            <h3>Smart Cards &amp; Approvals</h3>
-            <p>Long outputs collapse into a single paginated reader (<code>◀ Prev · Next ▶</code> + <code>.md</code> file), Plans gain <code>Proceed / Revise</code> chips, and <code>telegram_ask</code> collects team sign-offs.</p>
+            <h3>Smart Cards &amp; Team Approvals</h3>
+            <p>Long responses collapse into a flip-page card (<code>◀ Prev · Next ▶</code> + <code>.md</code>), Plans gain <code>Proceed / Revise</code> chips, and <code>telegram_ask</code> collects button sign-offs.</p>
           </article>
 
           <article class="card">
@@ -894,18 +1462,18 @@
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
               </svg>
             </div>
-            <h3>100% Local-First Security</h3>
-            <p>Credentials stay on your machine (<code>chmod 0600</code>), pairing locks out after 5 invalid attempts, sensitive paths (<code>.ssh</code>, <code>.env</code>, keys) are egress-blocked, and 0 relays sit in between.</p>
+            <h3>Local-First Security Guardrails</h3>
+            <p>Credentials stay strictly local (<code>chmod 0600</code>), pairing locks out after 5 invalid attempts, sensitive paths (<code>.ssh</code>, <code>.env</code>, keys, <code>config.json</code>) are egress-blocked, and 0 relays sit in between.</p>
           </article>
         </div>
       </section>
 
       <!-- Architecture & Command Reference -->
-      <section id="architecture">
+      <section id="architecture" class="reveal-sec">
         <div class="sec-head">
           <div class="sec-eyebrow">Architecture</div>
-          <h2>Why event-driven Sidecar + Hooks beats polling &amp; webhooks</h2>
-          <p>Zero external infrastructure to host, zero idle token burn, and zero extra agent tool calls for routine replies.</p>
+          <h2>Why event-driven Sidecar + Hooks beats polling &amp; cloud webhooks</h2>
+          <p>Zero servers to host, zero idle token burn, and zero extra agent tool calls for routine replies.</p>
         </div>
 
         <div class="table-region" tabindex="0" role="region" aria-label="Architecture comparison table">
@@ -913,41 +1481,41 @@
             <thead>
               <tr>
                 <th scope="col">Capability</th>
-                <th scope="col">LLM Cron Polling Bots</th>
-                <th scope="col">Cloud Webhook Relays</th>
-                <th scope="col">Bridge for Telegram v2.4</th>
+                <th scope="col" class="col-highlight">Bridge for Telegram v2.4</th>
+                <th scope="col">LLM Cron Polling</th>
+                <th scope="col">Cloud Webhooks</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>Idle Token Cost</strong></td>
-                <td>50k–200k+ tokens / day</td>
-                <td>0 tokens</td>
-                <td><span class="good-pill">0 tokens (Native Sidecar)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">0 tokens (Sidecar)</span></td>
+                <td data-label="Cron Polling">50k–200k+ tok/day</td>
+                <td data-label="Webhooks">0 tokens</td>
               </tr>
               <tr>
-                <td><strong>Server / Domain Required</strong></td>
-                <td>None</td>
-                <td>VPS + HTTPS domain / tunnel</td>
-                <td><span class="good-pill">None (100% Local-First)</span></td>
+                <td><strong>Server / Domain</strong></td>
+                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">None (100% Local)</span></td>
+                <td data-label="Cron Polling">None</td>
+                <td data-label="Webhooks">VPS + HTTPS / tunnel</td>
               </tr>
               <tr>
-                <td><strong>Final Reply Delivery</strong></td>
-                <td>Extra MCP tool call every turn</td>
-                <td>Extra API / webhook hop</td>
-                <td><span class="good-pill">0 tool calls (Stop Hook)</span></td>
+                <td><strong>Reply Delivery</strong></td>
+                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">0 tool calls (Stop Hook)</span></td>
+                <td data-label="Cron Polling">Extra MCP call / turn</td>
+                <td data-label="Webhooks">Extra relay hop</td>
               </tr>
               <tr>
-                <td><strong>Rich Interactive UI</strong></td>
-                <td>Plain text walls</td>
-                <td>Requires hosted web backend</td>
-                <td><span class="good-pill">Zero-Server #hash Mini Apps</span></td>
+                <td><strong>Interactive UI</strong></td>
+                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">Zero-Server #hash Apps</span></td>
+                <td data-label="Cron Polling">Plain text walls</td>
+                <td data-label="Webhooks">Hosted web backend</td>
               </tr>
               <tr>
-                <td><strong>2-Way Voice &amp; Video Circles</strong></td>
-                <td>Unsupported or raw <code>.oga</code> failure</td>
-                <td>External STT/TTS server</td>
-                <td><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
+                <td><strong>Voice &amp; Circles</strong></td>
+                <td class="col-highlight" data-label="Bridge v2.4"><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
+                <td data-label="Cron Polling"><span class="cell-val">Raw <code>.oga</code> failure</span></td>
+                <td data-label="Webhooks">External STT/TTS API</td>
               </tr>
             </tbody>
           </table>
@@ -955,25 +1523,25 @@
 
         <div class="two-col">
           <div class="card">
-            <h3 style="margin-top:0">0-Token Local Telegram Commands</h3>
+            <h3>0-Token Local Telegram Commands</h3>
             <p>Handled instantaneously by the local Sidecar without waking the LLM:</p>
             <ul class="cmd-list">
               <li><code>/menu · /status</code> <span>In-place control panel (Chats, Model, Voice, Mute)</span></li>
-              <li><code>/chats · /join</code> <span>Paginated browser (up to 60 sessions · ◀ / ▶ / ⬅️ Back)</span></li>
-              <li><code>/voice [mode]</code> <span><code>auto</code> (Voice→Voice), <code>off</code> (Text Only), <code>always</code>, <code>only</code></span></li>
+              <li><code>/chats · /join</code> <span>Paginated browser up to 60 sessions (◀ / ▶ / Back)</span></li>
+              <li><code>/voice [mode]</code> <span><code>auto</code>, <code>off</code> (Text Only), <code>always</code>, <code>only</code></span></li>
               <li><code>/model [id]</code> <span>Paginated picker for live <code>agy models</code> catalog</span></li>
-              <li><code>/new · /leave</code> <span>Start a fresh session or unsubscribe from current chat</span></li>
+              <li><code>/new · /leave</code> <span>Start a fresh session or detach from current chat</span></li>
               <li><code>/bind · /mute</code> <span>Bind Forum Topics or mute notifications</span></li>
             </ul>
           </div>
 
           <div class="card">
-            <h3 style="margin-top:0">5 Lean MCP Tools</h3>
-            <p>Compact schemas keep context overhead minimal while unlocking full rich media:</p>
+            <h3>5 Lean MCP Tools</h3>
+            <p>Compact schemas keep prompt overhead minimal while unlocking full rich media:</p>
             <ul class="cmd-list">
-              <li><code>open_dashboard</code> <span>5-tab live MCP App UI (<code>ui://</code>)</span></li>
+              <li><code>open_dashboard</code> <span>5-tab live MCP App Dashboard (<code>ui://</code>)</span></li>
               <li><code>telegram_ui</code> <span>Mini App <code>table</code>, <code>chart</code>, <code>diff</code>, <code>cards</code>, <code>form</code></span></li>
-              <li><code>telegram_send</code> <span>Alerts, <code>ttsText</code> voice synthesis, media &amp; circles</span></li>
+              <li><code>telegram_send</code> <span>Proactive alerts, <code>ttsText</code> voice synthesis &amp; media</span></li>
               <li><code>telegram_ask</code> <span>Inline-button human-in-the-loop sign-offs</span></li>
               <li><code>telegram_routes</code> <span>List routes, bind sessions &amp; create Forum Topics</span></li>
             </ul>
@@ -981,15 +1549,15 @@
         </div>
       </section>
 
-      <!-- 20s Setup -->
-      <section id="setup" class="steps">
+      <!-- 20-Second Setup -->
+      <section id="setup" class="steps reveal-sec">
         <h2>20-Second Setup — No @userinfobot, No .env, No Server</h2>
-        <p class="steps-sub">Everything is configured inside the native Antigravity sidebar dashboard using a one-time 32-bit pairing deep link.</p>
+        <p class="steps-sub">Configure everything inside the native Antigravity sidebar dashboard using a one-time 32-bit pairing deep link.</p>
         <div class="step-grid">
           <div class="step">
             <div class="step-num">1</div>
             <strong>Install &amp; Open Dashboard</strong>
-            <p>Run the install command (or add from Marketplace) and click <strong>Bridge for Telegram</strong> in the Antigravity sidebar.</p>
+            <p>Run <code>agy plugin install</code> (or add from Marketplace) and click <strong>Bridge for Telegram</strong> in the Antigravity sidebar.</p>
           </div>
           <div class="step">
             <div class="step-num">2</div>
@@ -999,11 +1567,18 @@
           <div class="step">
             <div class="step-num">3</div>
             <strong>1-Tap Deep-Link Pair</strong>
-            <p>Click the one-time <code>t.me/&lt;bot&gt;?start=pair_XXXX</code> link and tap <strong>Start</strong> in Telegram. Done.</p>
+            <p>Tap the one-time <code>t.me/&lt;bot&gt;?start=pair_XXXX</code> link and press <strong>Start</strong> in Telegram. Done.</p>
           </div>
         </div>
         <div class="wizard-shot">
-          <img src="preview-setup.png" alt="20-second 1-Tap Pairing Setup Wizard inside Bridge for Telegram dashboard" width="860" height="560" loading="lazy" />
+          <img
+            src="preview-setup.png"
+            alt="20-second 1-Tap Pairing Setup Wizard inside Bridge for Telegram dashboard"
+            width="1720"
+            height="1220"
+            loading="lazy"
+            decoding="async"
+          />
         </div>
       </section>
 
@@ -1016,45 +1591,375 @@
           <a href="https://github.com/zyr3x/antigravity-telegram-bridge/issues">Issues</a>
         </span>
       </footer>
-    </div>
+    </main>
 
     <script>
+      const prefersReducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+      // 1. Copy install command
       document.getElementById("copy-btn").addEventListener("click", async (e) => {
         const text = document.getElementById("install-cmd").textContent;
         try {
           await navigator.clipboard.writeText(text);
-          e.target.textContent = "Copied!";
+          e.target.textContent = "Copied ✓";
           setTimeout(() => (e.target.textContent = "Copy"), 1800);
         } catch {
           e.target.textContent = "Select & Copy";
         }
       });
 
+      // 2. Scroll progress fallback for browsers without animation-timeline: scroll()
+      if (!CSS.supports("animation-timeline", "scroll()") && !prefersReducedMotion.matches) {
+        const bar = document.getElementById("scroll-progress");
+        const syncScroll = () => {
+          const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          bar.style.transform = `scaleX(${Math.min(1, Math.max(0, window.scrollY / max))})`;
+        };
+        window.addEventListener("scroll", syncScroll, { passive: true });
+        syncScroll();
+      }
+
+      // 3. Showcase View Switcher + Gentle 3D Pointer Tilt
+      const stageTabs = Array.from(document.querySelectorAll(".stage-tab"));
+      const shotDash = document.getElementById("shot-dashboard");
+      const shotWiz = document.getElementById("shot-wizard");
+      for (const tab of stageTabs) {
+        tab.addEventListener("click", () => {
+          const isDash = tab.dataset.shot === "dashboard";
+          shotDash.hidden = !isDash;
+          shotWiz.hidden = isDash;
+          for (const t of stageTabs) t.setAttribute("aria-selected", String(t === tab));
+        });
+      }
+
+      const showcaseFrame = document.getElementById("showcase-frame");
+      if (showcaseFrame && matchMedia("(hover: hover) and (pointer: fine)").matches && !prefersReducedMotion.matches) {
+        showcaseFrame.addEventListener("pointermove", (e) => {
+          const r = showcaseFrame.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - 0.5;
+          const y = (e.clientY - r.top) / r.height - 0.5;
+          showcaseFrame.style.transform = `rotateX(${(-y * 3.2).toFixed(2)}deg) rotateY(${(x * 3.8).toFixed(2)}deg)`;
+        });
+        showcaseFrame.addEventListener("pointerleave", () => {
+          showcaseFrame.style.transform = "rotateX(0deg) rotateY(0deg)";
+        });
+      }
+
+      // 4. Cursor-Tracking Bento Card Spotlight
+      const bentoGrid = document.getElementById("bento-grid");
+      if (bentoGrid && matchMedia("(hover: hover)").matches) {
+        for (const card of bentoGrid.querySelectorAll(".card")) {
+          card.addEventListener("pointermove", (e) => {
+            const r = card.getBoundingClientRect();
+            card.style.setProperty("--mx", `${e.clientX - r.left}px`);
+            card.style.setProperty("--my", `${e.clientY - r.top}px`);
+          });
+        }
+      }
+
+      // 5. GPU-Friendly Ambient Optical Particle & Signal Stream Canvas (pauses when off-screen)
+      (() => {
+        const canvas = document.getElementById("ambient-canvas");
+        const wrap = document.getElementById("ambient-wrap");
+        if (!canvas || !wrap || prefersReducedMotion.matches) return;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        let rafId = 0;
+        let active = false;
+        let w = 0, h = 0, dpr = 1;
+        let pointer = { x: -999, y: -999, active: false };
+
+        const particles = Array.from({ length: 46 }, (_, idx) => ({
+          t: Math.random(),
+          speed: 0.00028 + Math.random() * 0.00055,
+          amp: 26 + Math.random() * 68,
+          phase: Math.random() * Math.PI * 2,
+          r: 1.1 + Math.random() * 2.1,
+          hue: idx % 3 === 0 ? "129, 140, 248" : idx % 2 === 0 ? "56, 189, 248" : "103, 232, 249",
+          alpha: 0.25 + Math.random() * 0.55,
+        }));
+
+        function resize() {
+          const rect = wrap.getBoundingClientRect();
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          w = Math.max(1, rect.width);
+          h = Math.max(1, rect.height);
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function tick(now) {
+          if (!active) return;
+          ctx.clearRect(0, 0, w, h);
+
+          // Soft cursor-following aurora aura
+          if (pointer.active) {
+            const g = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 260);
+            g.addColorStop(0, "rgba(56, 189, 248, 0.14)");
+            g.addColorStop(0.5, "rgba(99, 102, 241, 0.06)");
+            g.addColorStop(1, "rgba(4, 6, 13, 0)");
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+          }
+
+          // Flowing bioluminescent signal pulses riding along the visible optical glass ribbon
+          const bandY = h * 0.62;
+          const timeSec = now * 0.0004;
+          for (const p of particles) {
+            p.t = (p.t + p.speed) % 1;
+            const x = p.t * (w + 120) - 60;
+            const wave = Math.sin(p.t * Math.PI * 2.2 + timeSec + p.phase) * p.amp;
+            const y = bandY + wave;
+            const edgeFade = Math.sin(p.t * Math.PI);
+            const a = p.alpha * edgeFade;
+
+            const glow = ctx.createRadialGradient(x, y, 0, x, y, p.r * 5.2);
+            glow.addColorStop(0, `rgba(${p.hue}, ${a.toFixed(3)})`);
+            glow.addColorStop(1, `rgba(${p.hue}, 0)`);
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(x, y, p.r * 5.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = `rgba(240, 249, 255, ${(a * 0.95).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(x, y, p.r * 0.72, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          rafId = requestAnimationFrame(tick);
+        }
+
+        function start() {
+          if (active || document.hidden) return;
+          active = true;
+          resize();
+          rafId = requestAnimationFrame(tick);
+        }
+        function stop() {
+          active = false;
+          if (rafId) cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+
+        window.addEventListener("resize", resize, { passive: true });
+        document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+        wrap.parentElement?.addEventListener("pointermove", (e) => {
+          const r = wrap.getBoundingClientRect();
+          pointer = { x: e.clientX - r.left, y: e.clientY - r.top, active: true };
+        });
+        wrap.parentElement?.addEventListener("pointerleave", () => {
+          pointer.active = false;
+        });
+
+        // Efficient background processing: pause when off-screen
+        wrap.addEventListener("contentvisibilityautostatechange", (ev) => {
+          if (ev.skipped) stop();
+          else start();
+        });
+        if (!("contentVisibility" in document.documentElement.style)) {
+          const io = new IntersectionObserver(
+            (entries) => {
+              for (const ent of entries) {
+                if (ent.isIntersecting) start();
+                else stop();
+              }
+            },
+            { rootMargin: "150px" }
+          );
+          io.observe(wrap);
+        }
+        start();
+      })();
+
+      // 6. Real Interactive Playground (5 Verified Mini App Views + Working Phone Controls)
       const DEMOS = {
-        table: "ZZDBasJAEIZfZZiCpxUqrdTmJlFRUComeBEP22SqSzY7YXeipOJz9d4nK0lu9Tgw3_9_MzcsjMsxQtGfllChGLGEESbkLyYjWJK2coYBpFyQg5QslSS-QYWhLkvtG4wwtiYrQLsGMrZ16eBMOicPwhDYC_z-gDUXgi9jhXw7xlw1ECd7VJhr0RjdsEcDRgeMuazYkRNUuOG89VrllnqHgAq372NYayGXtSKJaKkDHhV6vrYBB0xMTpn2sGVryaPCNbvTsJ1QPSscjaBsc_rrGjyqAybCFQxg6_nkKQRYMhftzvxCToYzby7kOvjtkd0YZ2BaVfB01uEMe0PXrjW2hpzAbL5YT9N5R7880h9VHWDP7bsHkKYJKnydQLH8hj2vtr3w5LnndqTznlqwr0tIuTIZ7LiWrnAUjWAV2GqhvAPH_-qO9_sf",
-        chart: "Zc9RSwJBEAfwrzLMQxitmXXIeW9iDwWWkWJQ9LDtTjrc3O5xu3dxyH330AgVX4f__P4zW8zZWczQbHQVUWHkKIQZvhHl0sLS5-TgAmY6kjMtLHTDbh1QYaiLQlctZvhOle_HfXDBloyu4Apm_E2mNULw4H0eoAkw7Bfs4MWLsFvD9HX-jAqtjhqzLXKkImD2sUXRXySY4b467BrJQu_RCv3vXqLCRktNmI1ThZZDKbpd_U1wnF4nOUSfY6cO2u4KmNTR9-9JuKGKKUDvBowWCUdgOjoDh8ktxLpy4QSceaMFFqLDBqaFDdAbFORqBYPGs6EjcpSckekYTGFPwSd2DJOyhBXTT4B5SY7sQUnOP71LoNllsfvsul8",
-        diff: "fZHRbtMwFIZf5egwoU512rUU2DJN6hCgCQRD6-BmmbST-Dg1dezIdla6KBIPwbtwz6PwJCjdJqRNcHeO9evz788trrSVmKLUSqHAqKNhTPGMDVNgeK2Vgt_ff8AXpwuGp_BBWw3HdQ1vbKkto8DQVBX5DaY4BaUNByiWZEuW8OsnDCcHMIZk2s-R6m0AlkySPUQHhTOG6tBjJEXCtMUtAtOLFi1VfZXgi3HhPI9jDKPqa0CBJKWO2tmA6WQqULLh-1Wg0XYLwPkcktlUzGA4m4rJc5jPUWAC4Dk23oKn9XEjtftEcXmIAocA4zGce7KhcJL7erN9WJ3cQOWsg9OyhNO6CaCch3M2XHqqYE3XrJyvIG_y3PAthtakI_A3Lt5qw8dhY4uBUlXNpYCLDBOdoYDgCwEZJkVK_Zqh0bmrm3C7JPn98Wx_1Q-uiZe7dzXvHtCCW6UQfcMCaorLtA8JCGzle21lChle97-WIXSHeNmJx0pDRT4mjX7s9eV_tU72xDMYTvbEwUOr7xanH0chem1LrTaDmjbGkbxvXjgbIhSuqj2HwBKO4MbofCRZGYp8RutFL-tVoxT7kfKuGvwDuCugBcPXbFI4gO6BmqudNqfAn73pntRHO-3fG0fRLbawQYZ95MWs8SbD3e6qV3TZdX8A",
-        form: "bZFNasMwEIWvMgwUEnAWKXTjXXA3Kf0JJHRTshjbYyMijYw0CoQQ6CF6wp6kyP2JF91q5n3vzdMZD0ZaLLHzwWGBatQylrgJvk2NGi9wz4P1J9hQIMfKIWKBMTlH4YQlrkU5UKPmyPBkxMBqGCDD4PP9AwJrChLhYfvyDOqBehYFI7AEpQGL0Xad_Vt2fokFtqSE5Rljqp3RR6rZYolblhYqL53pM2aVMVlt2LYRy7czCrmcu7EpKgcs0P5IdxR6Vqj-Bnoa8mZky02G-CGfmSnIadGwaCC7WMIsdzDHAlNcMEWdPkWl3ki_aEhyDfsCW-4oWcXyX8iluCYcJZvR-jfjWowaslCNM9gF6jrTwOxmfs0rydVj_j-n27sJ9uhNwyvLYcoda9sO_sACr3kBtt8fB16g8m6wnG-_mtTeWyaZumhIfNlfLl8"
+        table: "ZZDBauNADIZfRagQtnQK9TYtiW_BbMlCS0NtctiQw9RWk8Hj0TAju7ilz7X3fbIy9nFv-pG-X7_0iQPmmcLWuAZzFP1qCRWKEUuYY0lhMDXBlrSVMyyg4pYcVGSpIwkjKox91-kwYo6FNXUL2o1Qs-07B2fSDQUQhshB4N9fsGYgeDNWKCRZsB-hKPeosNGiMf_EGY2YH7DgzrMjJ6iwCtpFzyHVvxtLc5CICnfrO3jUQq5OaUrR0kc8Kgz8nlwOWJqGah1gx9ZSQIWP7E7XScGPn3fxEtWNwiyDLrnNh454VAcshT0sYBf4FChG2DK3aebXQE5gSlQH42U2WP1v8GScgY33sDf0Pq1-eSjgdr26h4uzjucJvJ-5PxT4Or2bwsQ--z7CntPzr6CqSlS4XEG7_YDn0wlSd6Jvlzczv6nFDDShDxz6Dir2poYX7mXanOUZlBSjYQdP2k_wekaX82zE4_Hr6xs",
+        chart: "bc_BasJAFIXhV7nchZsmMQlB4mxVqJC2UqWFli5uZy46ZDIjmclAEN-9C0sr6Pbw88E5YURRJNhqq1CgPFAfMMGgg2EU-M7cmhF2rmULE2gosJUjbClqu_eYoB-6jvoRBa4i25Auex3ZwlYrltTDAzw613qIHoq00xaa5gk2zhht97B4fXnGBBUFQnFCHbjzKD5PaOibDQpcK8N_9croTlsKrDDBSGZgFEVVV3meoNL-aGh8u6xYVHVWtRBci-fkn_vg3qU75wxsgzvCko2O3Gv2V2BR5vfAoszyW7BxkgxMO7YDTGAqDxQ8LDp1BVaz-o5XzbL6llvbdGNIMmxof3kKS5btlVbOyztaOc_KX-3rfP4B",
+        diff: "dVLbbhMxEP2V0TygRHGS5kKVLqqUIqgQCILawku3D5Pd8cat117Z3rRpFImP4F9451P4EuRcUJKKJ8_snjk-PnOWOMekJ_BBmRwTzJWUKDCooBkTvGLN5BneKSnhz4-f8N2qjOEVfFZGwUVVwXtTKMMo0NdlSW6BCfZBKs0eshmZgnP4_QtavSF0oT2IdaAKyCxgxpSzg2Ahs1pT5SNLToEwWeKaAZPbJRoqoxLvsm5mHXdD8J3y3qNAynMVlDUekzOBOWvedn2BWpn1PI7H0B4NxCm0RgPRG8B4DPxUWReA_MJkIGuTxTFg42vH6_dNimJS1b6hTFWHrxRmTViiwDaA41A7A0uoKMwS-AcQ4Nnkn5TJE0iR6lzZFGH1BgW2ALpduHFkfGZzju8djuDhwzOU1liYFAXEy0BaB4aCmjPcsObCUQmPNGdpXbmhoUdSAfiJs0ul-SLKb0hZVlwIuN1AAFJsL1IU8VTx3JOYYntuUhR70CyhDVirqa1qv52c7j4PRw-HA1RVWmUUHdsg5lZV2ynKNkVv17sdycnJSSztRsmG7q65defIU7uTq_wNl1UCwdV86O88LmnnL6zwbiVe5sSX5EK7Vi_D8vogLL2jsPT6YgitXl-M9rKyl5K4xG_q0lFRsgmNihbaUj6Z3h-H5G0tJbuOdLZsfLyefOn44JQplFzsDzU7wV6vfzRSnJLn02GKO2sya3yAe28NnMP_OQ7QOUtNgXM4h2etpp1tf0WP1zEw-6oicVxQHeQoxaaAJWies07gDFZH69nRvpRbO71VvF7F3Wr1Fw",
+        cards: "ldLBbhNBDADQX7EGKacM2hQhoT0ghVSBHCgFekMcvDvOxsrseDTjSQlVJP6Bj-HOp_AlaNqq2vaAxNUe28_W3JiDaRdzs-fgTGt6TC6buVFWT6Y174tXtqsdKsxgLamMcCWRe_gkRam-zGUcMR1Na9bslRJ4PhDgQEHhWtI-ayIcM4wYIzlYtAtQgSvyNCS871b7OFQ07Y1hpTGb9svNg-FZh_2egrMY2cxNh26o4U1QSthrHff7F1yQBDM3Q5ISH2drjbgqfCMluDoei-5sQiXreeSqzpQzS6idlkUFDsI9QaLomTJ8uKiJBth5ApU9hWxO8wlxmyRoNZZ_EFeYuv9AegyOw2APZ89fTn2fR0wKb1nhnLdbmEHEgQNqTVPAzpN7gmPyzvYYtSSa8FZ3EdiETr49ZuF-Imrs7cowSseeIO5EZQ6X52uY3d_JJYnwXQKBfQ1LVex3VsVeJhmjQmTvn9wrJnEWPSXNE9DyNlB3_FiYFN5JSXkCWz4U3MEW9hqPsNrADFTEW0pJEmyJXO2R2ddPePaibZo_P342r9qmqfE-sXKPHrpjxJzN6evp9Bc",
+        form: "fZHBatwwEIZfZRho2IAd6tKTD4W0FNrSJMvu0kvIYWyNHVFZY6SRG7Ms9CH6hH2Sot0m615604w03_-P_j1OWFcFfrfeYI2dhAELVKuOscZ1EJNateJhw44pMqwp0MDKIWKBMQ0DhRlr_CC-s30KDBcQWFPwEDWkVlNgA1-2d7egArOkANSzV7AeKlAasTiKfs7qhgepsEBDSljvMaZmsPqVGnZY45a9ebFx0svM64zLFMvORKzv9-hpyO7bR_KeHRbo_iJ2FHpW-OgnG8QPp0Gdx_w6suM21zLmhTMJOZUtew3kygpW59-4xAJTLJmi5outUm99n7steQpzWb1-hQ-H4sXKJLblhZFvuYYNj26GGzH8fxuUVGB1minfwfGQxaTrYLXjJ4U77-bcIfeD5pyMeDc_j7xPTeP48h9DJsyb5BeONumYmG0VJnLW0DH1hjsJDIZHJ_PZZCPimPK44Y6SU6w1JF7wvehy3-fYbkUZdtSfUcpPuuTg9Obq7VUFv3_-gk8cBC7gxnoL1-MIa3E2PuLh4XD4Aw"
       };
 
       const iframe = document.getElementById("demo-iframe");
       const fullLink = document.getElementById("open-full-demo");
-      const tabs = Array.from(document.querySelectorAll(".demo-tab"));
+      const demoTabs = Array.from(document.querySelectorAll(".demo-tab"));
+      let iframeReady = false;
 
-      function selectDemo(kind) {
-        const hash = DEMOS[kind] || DEMOS.table;
-        const url = "view.html#p=" + hash;
-        iframe.src = url;
-        fullLink.href = url;
-        for (const t of tabs) {
-          t.setAttribute("aria-selected", String(t.dataset.demo === kind));
+      function selectDemo(kind, { scrollTab = false } = {}) {
+        const hash = "#p=" + (DEMOS[kind] || DEMOS.table);
+        const embedUrl = "view.html?theme=dark" + hash;
+        fullLink.href = "view.html" + hash;
+
+        if (!iframeReady) {
+          iframe.src = embedUrl;
+        } else {
+          try {
+            iframe.contentWindow.postMessage({ type: "tg-load-hash", hash }, "*");
+          } catch {
+            iframe.src = embedUrl;
+          }
+        }
+
+        for (const t of demoTabs) {
+          const active = t.dataset.demo === kind;
+          t.setAttribute("aria-selected", String(active));
+          if (active && scrollTab) {
+            t.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
         }
       }
 
-      for (const t of tabs) {
+      iframe.addEventListener("load", () => {
+        iframeReady = true;
+        try {
+          iframe.contentWindow.postMessage({ type: "tg-set-theme", theme: "dark" }, "*");
+        } catch {}
+      });
+
+      window.addEventListener("message", (ev) => {
+        if (ev.data?.type === "tg-view-height" && typeof ev.data.height === "number") {
+          const clamped = Math.max(360, Math.min(640, ev.data.height + 6));
+          iframe.style.height = `${clamped}px`;
+        }
+      });
+
+      for (const t of demoTabs) {
         t.addEventListener("click", () => selectDemo(t.dataset.demo));
       }
       selectDemo("table");
+
+      // Phone mockup interactive pagination, voice waveform playback, and toast feedback
+      const DECK_PAGES = [
+        {
+          title: "📊 Service Health & Telemetry Ready",
+          body: "All 15 tests green, Sidecar polling at 0 idle tokens. Long report collapsed into 1 flip-page card:"
+        },
+        {
+          title: "🎙 Voice & Rich Media Pipeline (Page 2)",
+          body: "Inbound .oga/.mp4 video circles normalized automatically; outbound replies synthesized in 48 kHz Ogg Opus."
+        },
+        {
+          title: "🔀 Multi-Chat Forum Topic Map (Page 3)",
+          body: "4 active Forum Topics routed 1:1 to isolated workspaces (#backend-api, #frontend-ui, #field-capture, #prod-alerts)."
+        }
+      ];
+      let deckIdx = 0;
+      const deckTitle = document.getElementById("deck-title");
+      const deckBody = document.getElementById("deck-body");
+      const deckInd = document.getElementById("deck-ind");
+      const phoneToast = document.getElementById("phone-toast");
+
+      function flashPhoneToast(msg) {
+        phoneToast.textContent = msg;
+        phoneToast.hidden = false;
+        clearTimeout(flashPhoneToast._t);
+        flashPhoneToast._t = setTimeout(() => (phoneToast.hidden = true), 2600);
+      }
+
+      function renderDeckPage() {
+        const p = DECK_PAGES[deckIdx];
+        deckTitle.textContent = p.title;
+        deckBody.textContent = p.body;
+        deckInd.textContent = `📄 ${deckIdx + 1} / ${DECK_PAGES.length}`;
+      }
+
+      document.getElementById("deck-prev").addEventListener("click", () => {
+        deckIdx = (deckIdx - 1 + DECK_PAGES.length) % DECK_PAGES.length;
+        renderDeckPage();
+      });
+      document.getElementById("deck-next").addEventListener("click", () => {
+        deckIdx = (deckIdx + 1) % DECK_PAGES.length;
+        renderDeckPage();
+      });
+
+      for (const jumpBtn of document.querySelectorAll("[data-jump]")) {
+        jumpBtn.addEventListener("click", () => {
+          const k = jumpBtn.dataset.jump;
+          selectDemo(k, { scrollTab: true });
+          flashPhoneToast(`Opened live ${k.toUpperCase()} Mini App (0 server hops)`);
+        });
+      }
+
+      for (const modeBtn of document.querySelectorAll("[data-voice-mode]")) {
+        modeBtn.addEventListener("click", () => {
+          const m = modeBtn.dataset.voiceMode;
+          document.getElementById("phone-status").textContent = `● online · voice: ${m}`;
+          for (const b of document.querySelectorAll("[data-voice-mode]")) {
+            b.setAttribute("aria-pressed", String(b === modeBtn));
+          }
+          flashPhoneToast(`/voice set to ${m} (0 LLM tokens)`);
+        });
+      }
+
+      document.getElementById("btn-approve").addEventListener("click", () => {
+        flashPhoneToast("✅ Deployment sign-off sent via telegram_ask");
+      });
+
+      // Simulated Opus Voice Bubble Player with subtle optional Web Audio chime
+      let voiceTimer = null;
+      let activeVoiceKey = null;
+      function stopVoiceAnim() {
+        if (voiceTimer) clearInterval(voiceTimer);
+        voiceTimer = null;
+        for (const k of ["user", "bot"]) {
+          document.getElementById(`voice-${k}-box`)?.classList.remove("voice-playing");
+          const btn = document.querySelector(`.play-btn[data-voice="${k}"]`);
+          if (btn) btn.textContent = "▶";
+        }
+        document.getElementById("voice-user-time").textContent = "0:06";
+        document.getElementById("voice-bot-time").textContent = "0:08";
+        activeVoiceKey = null;
+      }
+
+      function playSubtleChime(freq) {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          const ac = new AC();
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, ac.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.25, ac.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.035, ac.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.22);
+          osc.connect(gain).connect(ac.destination);
+          osc.start();
+          osc.stop(ac.currentTime + 0.24);
+          setTimeout(() => ac.close().catch(() => {}), 300);
+        } catch {}
+      }
+
+      for (const playBtn of document.querySelectorAll(".play-btn[data-voice]")) {
+        playBtn.addEventListener("click", () => {
+          const key = playBtn.dataset.voice;
+          if (activeVoiceKey === key) {
+            stopVoiceAnim();
+            return;
+          }
+          stopVoiceAnim();
+          activeVoiceKey = key;
+          const total = key === "user" ? 6 : 8;
+          let sec = 0;
+          const box = document.getElementById(`voice-${key}-box`);
+          const timeEl = document.getElementById(`voice-${key}-time`);
+          box.classList.add("voice-playing");
+          playBtn.textContent = "❚❚";
+          playSubtleChime(key === "user" ? 520 : 660);
+          timeEl.textContent = `0:00 / 0:0${total}`;
+          voiceTimer = setInterval(() => {
+            sec += 1;
+            if (sec > total) {
+              stopVoiceAnim();
+              return;
+            }
+            timeEl.textContent = `0:0${sec} / 0:0${total}`;
+          }, 800);
+        });
+      }
     </script>
   </body>
 </html>
