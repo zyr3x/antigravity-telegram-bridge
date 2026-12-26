@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "telegram-bridge",
   "displayName": "Bridge for Telegram",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Event-driven Telegram hub for AI teams: bidirectional voice & TTS replies, interactive Mini App UI views, multi-chat & Forum Topic routing, capture-to-prompt inbox, alert channels, and zero idle tokens.",
   "logo": "assets/logo.png",
   "suggestedPrompts": [

@@ -691,7 +691,7 @@ test("menu & voice controls: paginated /chats with Prev/Next/Back in-place edits
     });
     const editMenu = tgCalls.find((c) => c.method === "editMessageText");
     assert.ok(editMenu, "act:menu must edit message in place");
-    assert.match(editMenu.body.text, /Bridge for Telegram v2\.3/);
+    assert.match(editMenu.body.text, /Bridge for Telegram v2\.4/);
 
     // 4. Tapping vc:off disables voice replies for this route
     tgCalls.length = 0;

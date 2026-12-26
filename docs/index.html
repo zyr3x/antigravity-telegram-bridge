@@ -4,66 +4,93 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Bridge for Telegram — Event-Driven Hub for Antigravity</title>
+    <title>Bridge for Telegram — Event-Driven Voice, Mini App &amp; Multi-Chat Hub for Antigravity</title>
     <link rel="icon" type="image/png" href="logo.png" />
     <meta
       name="description"
-      content="Event-driven Telegram hub for AI teams: multi-chat & Forum Topic routing, capture-to-prompt inbox, alert channels, decision buttons, and zero idle tokens."
+      content="Local-first, zero-idle-token Telegram hub for Antigravity: interactive Mini App UI views, bidirectional Opus voice & Gemini 3.8 TTS, Forum Topic routing, capture-to-prompt inbox, and 20s 1-tap pairing."
     />
-    <meta property="og:title" content="Bridge for Telegram" />
-    <meta property="og:description" content="Event-driven Telegram hub for AI teams: multi-chat & Forum Topic routing, capture-to-prompt inbox, alert channels, decision buttons, and zero idle tokens." />
+    <meta property="og:title" content="Bridge for Telegram — Event-Driven Hub for Antigravity" />
+    <meta
+      property="og:description"
+      content="Zero-server Telegram Mini App views, bidirectional Opus voice & TTS, paginated control menus, Multi-Chat Forum Topics, and zero idle LLM tokens."
+    />
     <meta property="og:image" content="https://zyr3x.github.io/antigravity-telegram-bridge/preview.png" />
     <style>
       :root {
         color-scheme: light dark;
-        --bg: light-dark(#f8fafc, #0a0d14);
-        --surface: light-dark(#ffffff, #121722);
-        --surface-2: light-dark(#f1f5f9, #182030);
+        --bg: light-dark(#f8fafc, #070a11);
+        --surface: light-dark(#ffffff, #101521);
+        --surface-2: light-dark(#f1f5f9, #171e2e);
+        --surface-3: light-dark(#e2e8f0, #1e283d);
         --fg: light-dark(#0f172a, #f1f5f9);
         --fg-2: light-dark(#475569, #94a3b8);
-        --border: light-dark(#e2e8f0, #232d42);
+        --fg-3: light-dark(#64748b, #64748b);
+        --border: light-dark(#e2e8f0, #212c42);
+        --border-strong: light-dark(#cbd5e1, #2e3d5c);
         --accent: light-dark(#0284c7, #38bdf8);
         --indigo: light-dark(#4338ca, #818cf8);
+        --ok: light-dark(#15803d, #4ade80);
+        --ok-bg: light-dark(rgba(21, 128, 61, 0.1), rgba(74, 222, 128, 0.13));
         --icon-bg: light-dark(rgba(2, 132, 199, 0.1), rgba(56, 189, 248, 0.12));
         --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
         --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       }
       * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; overflow-x: clip; }
       body {
         margin: 0;
+        overflow-x: clip;
         background: var(--bg);
+        background-image:
+          radial-gradient(900px 460px at 50% -80px, light-dark(rgba(56, 189, 248, 0.16), rgba(67, 56, 202, 0.24)), transparent 70%),
+          radial-gradient(640px 360px at 85% 180px, light-dark(rgba(99, 102, 241, 0.08), rgba(14, 165, 233, 0.12)), transparent 70%);
+        background-repeat: no-repeat;
         color: var(--fg);
         font-family: var(--font);
         line-height: 1.6;
         -webkit-font-smoothing: antialiased;
       }
-      .wrap {
-        max-width: 1040px;
-        margin: 0 auto;
-        padding: 28px 20px 72px;
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        background: color-mix(in srgb, var(--bg) 82%, transparent);
+        border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
       }
-      nav {
+      .topbar-inner {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 13px 20px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 16px;
-        padding-bottom: 24px;
+      }
+      .wrap {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 12px 20px 80px;
       }
       .brand {
         display: inline-flex;
         align-items: center;
         gap: 10px;
-        font-weight: 700;
+        font-weight: 750;
         font-size: 16px;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.015em;
         text-decoration: none;
         color: var(--fg);
       }
+      .brand img { border-radius: 8px; }
       .nav-links {
         display: flex;
         align-items: center;
         gap: 20px;
-        font-size: 14px;
+        font-size: 13.5px;
+        font-weight: 550;
       }
       .nav-links a {
         color: var(--fg-2);
@@ -71,43 +98,53 @@
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        transition: color 0.15s ease;
       }
       .nav-links a:hover { color: var(--accent); }
+
+      /* Hero */
       .hero {
         text-align: center;
-        padding: 36px 0 28px;
+        padding: 44px 0 28px;
       }
       .badge {
         display: inline-flex;
         align-items: center;
         gap: 8px;
-        padding: 6px 14px;
+        padding: 6px 15px;
         border-radius: 999px;
         background: var(--icon-bg);
-        border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+        border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
         color: var(--accent);
         font-size: 12.5px;
-        font-weight: 600;
+        font-weight: 650;
         margin-bottom: 18px;
       }
       .pulse-dot {
-        width: 7px;
-        height: 7px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
-        background: var(--accent);
+        background: var(--ok);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 24%, transparent);
       }
       h1 {
-        margin: 0 auto 14px;
-        max-width: 760px;
-        font-size: clamp(30px, 5vw, 48px);
-        line-height: 1.1;
-        letter-spacing: -0.03em;
+        margin: 0 auto 16px;
+        max-width: 860px;
+        font-size: clamp(32px, 5vw, 52px);
+        line-height: 1.08;
+        letter-spacing: -0.035em;
+      }
+      .grad-text {
+        background: linear-gradient(135deg, var(--indigo), var(--accent));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
       }
       .lead {
         margin: 0 auto 28px;
-        max-width: 670px;
+        max-width: 740px;
         color: var(--fg-2);
-        font-size: 16.5px;
+        font-size: 17px;
       }
       .cta-row {
         display: flex;
@@ -115,50 +152,95 @@
         justify-content: center;
         gap: 12px;
         flex-wrap: wrap;
-        margin-bottom: 20px;
+        margin-bottom: 18px;
       }
       .btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
-        padding: 11px 20px;
+        height: 42px;
+        padding: 0 20px;
         border-radius: 10px;
-        font-weight: 600;
-        font-size: 14.5px;
+        font-weight: 650;
+        font-size: 14px;
         text-decoration: none;
         border: 1px solid var(--border);
         background: var(--surface);
         color: var(--fg);
         cursor: pointer;
-        transition: border-color 0.15s ease, transform 0.12s ease;
+        transition: border-color 0.15s ease, filter 0.15s ease;
       }
       .btn:hover { border-color: var(--accent); }
       .btn-primary {
         background: linear-gradient(135deg, #4338ca, #0284c7);
-        border-color: rgba(255, 255, 255, 0.14);
-        box-shadow: 0 4px 18px rgba(2, 132, 199, 0.28);
+        border-color: rgba(255, 255, 255, 0.16);
+        box-shadow: 0 6px 22px rgba(2, 132, 199, 0.3);
         color: #ffffff;
       }
-      .btn-primary:hover { filter: brightness(1.06); }
+      .btn-primary:hover { filter: brightness(1.07); border-color: rgba(255, 255, 255, 0.28); }
+      .btn-sm {
+        height: 32px;
+        padding: 0 12px;
+        font-size: 12.5px;
+        border-radius: 8px;
+      }
       .cmd-box {
         display: inline-flex;
         align-items: center;
         gap: 12px;
-        padding: 10px 14px;
-        border-radius: 10px;
+        padding: 8px 10px 8px 16px;
+        border-radius: 11px;
         background: var(--surface);
         border: 1px solid var(--border);
         font-family: var(--mono);
         font-size: 13px;
         max-width: 100%;
-        overflow-x: auto;
       }
+      .cmd-box code {
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        scrollbar-width: none;
+      }
+      .cmd-box code::-webkit-scrollbar { display: none; }
+      .playground > *, .grid > *, .two-col > *, .kpi-strip > *, .step-grid > * {
+        min-width: 0;
+      }
+
+      /* KPI Strip */
+      .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+        margin: 30px auto 0;
+        max-width: 960px;
+      }
+      .kpi-box {
+        background: color-mix(in srgb, var(--surface) 88%, transparent);
+        border: 1px solid var(--border);
+        border-radius: 13px;
+        padding: 14px 16px;
+        text-align: left;
+      }
+      .kpi-val {
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--fg);
+      }
+      .kpi-lbl {
+        font-size: 12.5px;
+        color: var(--fg-2);
+        margin-top: 2px;
+      }
+
       .showcase {
-        margin: 32px auto 0;
+        margin: 28px auto 0;
         border-radius: 16px;
         overflow: hidden;
-        border: 1px solid var(--border);
-        box-shadow: 0 22px 54px rgba(0, 0, 0, 0.28);
+        border: 1px solid var(--border-strong);
+        box-shadow: 0 26px 68px rgba(0, 0, 0, 0.34);
         background: var(--surface);
       }
       .showcase img {
@@ -166,18 +248,199 @@
         width: 100%;
         height: auto;
       }
+
+      /* Section titles */
+      .sec-head {
+        margin: 64px 0 22px;
+        max-width: 680px;
+      }
+      .sec-eyebrow {
+        font-size: 12px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+        margin-bottom: 6px;
+      }
+      .sec-head h2 {
+        margin: 0 0 8px;
+        font-size: clamp(23px, 3.2vw, 31px);
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+      }
+      .sec-head p {
+        margin: 0;
+        color: var(--fg-2);
+        font-size: 15px;
+      }
+
+      /* Live Interactive Playground */
+      .playground {
+        display: grid;
+        grid-template-columns: 380px 1fr;
+        gap: 18px;
+        align-items: stretch;
+      }
+      .phone-mock {
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 18px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      .phone-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .phone-bot {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .phone-bot strong { font-size: 13.5px; display: block; line-height: 1.2; }
+      .phone-bot span { font-size: 11.5px; color: var(--ok); font-weight: 600; }
+      .tg-bubble {
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 13px 13px 13px 4px;
+        padding: 11px 13px;
+        font-size: 12.5px;
+      }
+      .tg-bubble-user {
+        align-self: flex-end;
+        background: linear-gradient(135deg, #4338ca, #0284c7);
+        color: #fff;
+        border: none;
+        border-radius: 13px 13px 4px 13px;
+        padding: 9px 13px;
+        font-size: 12.5px;
+        max-width: 88%;
+      }
+      .voice-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .play-circle {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.22);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .play-circle-bot {
+        background: color-mix(in srgb, var(--accent) 18%, transparent);
+        color: var(--accent);
+      }
+      .wave-bars {
+        display: flex;
+        align-items: center;
+        gap: 2.5px;
+        height: 20px;
+      }
+      .wave-bars i {
+        display: block;
+        width: 3px;
+        border-radius: 2px;
+        background: currentColor;
+        opacity: 0.85;
+      }
+      .tg-kb {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+        margin-top: 7px;
+      }
+      .tg-kb-3 { grid-template-columns: 1fr 1fr 1fr; }
+      .tg-key {
+        background: var(--surface-3);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 6px 8px;
+        text-align: center;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--fg);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .tg-key-accent {
+        border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+        color: var(--accent);
+      }
+
+      .viewer-frame-card {
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 18px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .viewer-bar {
+        padding: 11px 14px;
+        background: var(--surface-2);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .demo-tabs {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .demo-tab {
+        appearance: none;
+        height: 31px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--fg-2);
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .demo-tab[aria-selected="true"] {
+        background: linear-gradient(135deg, #4338ca, #0284c7);
+        border-color: transparent;
+        color: #ffffff;
+      }
+      .viewer-iframe {
+        width: 100%;
+        height: 440px;
+        border: 0;
+        background: var(--bg);
+      }
+
+      /* Bento Grid */
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 16px;
-        margin-top: 40px;
+        grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+        gap: 15px;
       }
       .card {
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 22px;
+        border-radius: 15px;
+        padding: 21px;
+        transition: border-color 0.15s ease;
       }
+      .card:hover { border-color: var(--border-strong); }
       .icon-badge {
         display: inline-flex;
         align-items: center;
@@ -187,47 +450,119 @@
         border-radius: 10px;
         background: var(--icon-bg);
         color: var(--accent);
-        margin-bottom: 14px;
+        margin-bottom: 13px;
       }
       .card h3 {
-        margin: 0 0 8px;
-        font-size: 16px;
+        margin: 0 0 7px;
+        font-size: 15.5px;
         letter-spacing: -0.01em;
       }
       .card p {
         margin: 0;
         color: var(--fg-2);
-        font-size: 14px;
+        font-size: 13.8px;
       }
-      .steps {
-        margin-top: 44px;
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: var(--surface-2);
+      }
+
+      /* Architecture Comparison Table */
+      .table-region {
+        overflow-x: auto;
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 28px;
+        border-radius: 15px;
       }
-      .steps h2 { margin: 0 0 8px; font-size: 21px; letter-spacing: -0.02em; }
-      .steps-sub { margin: 0 0 20px; color: var(--fg-2); font-size: 14.5px; }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13.5px;
+        min-width: 620px;
+      }
+      th, td {
+        text-align: left;
+        padding: 13px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      th {
+        background: var(--surface-2);
+        font-weight: 700;
+        font-size: 12.5px;
+        letter-spacing: 0.02em;
+      }
+      tr:last-child td { border-bottom: none; }
+      .good-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--ok-bg);
+        color: var(--ok);
+        font-weight: 650;
+        font-size: 12px;
+      }
+
+      /* Commands & Tools 2-col */
+      .two-col {
+        display: grid;
+        grid-template-columns: 1.15fr 0.85fr;
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .cmd-list {
+        list-style: none;
+        margin: 12px 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .cmd-list li {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+      }
+      .cmd-list li:last-child { border-bottom: none; padding-bottom: 0; }
+      .cmd-list span { color: var(--fg-2); text-align: right; }
+
+      /* Setup */
+      .steps {
+        margin-top: 56px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 30px;
+      }
+      .steps h2 { margin: 0 0 8px; font-size: 23px; letter-spacing: -0.02em; }
+      .steps-sub { margin: 0 0 22px; color: var(--fg-2); font-size: 14.5px; }
       .step-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 16px;
+        gap: 15px;
       }
       .step {
         background: var(--surface-2);
-        border-radius: 12px;
+        border: 1px solid var(--border);
+        border-radius: 13px;
         padding: 18px;
       }
       .step-num {
         display: inline-flex;
-        width: 26px;
-        height: 26px;
+        width: 27px;
+        height: 27px;
         border-radius: 50%;
         align-items: center;
         justify-content: center;
         background: linear-gradient(135deg, var(--indigo), var(--accent));
         color: #fff;
-        font-weight: 700;
+        font-weight: 750;
         font-size: 13px;
         margin-bottom: 10px;
       }
@@ -238,186 +573,433 @@
       }
       .wizard-shot {
         margin-top: 22px;
-        border-radius: 12px;
+        border-radius: 13px;
         overflow: hidden;
         border: 1px solid var(--border);
-        max-width: 780px;
+        max-width: 820px;
       }
       .wizard-shot img {
         display: block;
         width: 100%;
         height: auto;
       }
+
       footer {
-        margin-top: 56px;
-        padding-top: 20px;
+        margin-top: 64px;
+        padding-top: 22px;
         border-top: 1px solid var(--border);
         display: flex;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 12px;
-        font-size: 13px;
+        font-size: 12.8px;
         color: var(--fg-2);
       }
       footer a { color: var(--fg-2); text-decoration: none; }
       footer a:hover { color: var(--accent); }
+
+      @media (max-width: 920px) {
+        .playground { grid-template-columns: 1fr; }
+        .two-col { grid-template-columns: 1fr; }
+        .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+      }
       @media (max-width: 640px) {
-        .wrap { padding: 18px 16px 52px; }
-        nav { flex-wrap: wrap; gap: 10px; padding-bottom: 16px; }
-        .nav-links { gap: 14px; font-size: 13.5px; }
+        .topbar-inner { flex-wrap: wrap; gap: 8px; padding: 11px 16px; }
+        .nav-links { gap: 12px; font-size: 12.5px; flex-wrap: wrap; }
+        .wrap { padding: 8px 16px 56px; }
         .hero { padding: 24px 0 20px; }
-        .lead { font-size: 15.5px; }
+        .badge { font-size: 11.5px; padding: 5px 11px; max-width: 100%; }
+        h1 { font-size: 30px; }
+        .lead { font-size: 15px; }
         .cta-row { flex-direction: column; align-items: stretch; }
-        .cta-row .btn { justify-content: center; min-height: 44px; }
-        .cmd-box { display: flex; justify-content: space-between; width: 100%; font-size: 12px; }
-        .grid { grid-template-columns: 1fr; margin-top: 26px; }
+        .cta-row .btn { min-height: 44px; width: 100%; }
+        .cmd-box { display: flex; justify-content: space-between; width: 100%; font-size: 11.5px; padding: 7px 8px 7px 12px; }
+        .cmd-box code { flex: 1; text-align: left; }
+        .kpi-strip { grid-template-columns: 1fr 1fr; gap: 9px; }
         .steps { padding: 18px; }
+        .viewer-iframe { height: 420px; }
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <nav>
+    <div class="topbar">
+      <nav class="topbar-inner" aria-label="Primary">
         <a class="brand" href="./">
-          <img src="logo.png" width="32" height="32" alt="" />
+          <img src="logo.png" width="30" height="30" alt="" />
           Bridge for Telegram
         </a>
         <div class="nav-links">
-          <a href="#features">Features</a>
+          <a href="#playground">Live Mini App</a>
+          <a href="#features">Capabilities</a>
+          <a href="#architecture">Architecture</a>
           <a href="#setup">20s Setup</a>
           <a href="privacy.html">Privacy</a>
           <a href="https://github.com/zyr3x/antigravity-telegram-bridge">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.06.79 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
             </svg>
             GitHub
           </a>
         </div>
       </nav>
+    </div>
 
+    <div class="wrap">
       <header class="hero">
         <div class="badge">
           <span class="pulse-dot" aria-hidden="true"></span>
-          Antigravity Plugin · v2.1 · Local-First · Zero Idle Tokens
+          Antigravity Plugin · v2.4 · Local-First · Zero Idle Tokens
         </div>
-        <h1>Event-driven Telegram hub for Antigravity agents &amp; teams</h1>
+        <h1>
+          Turn Telegram into a <span class="grad-text">zero-server UI, voice &amp; multi-chat cockpit</span> for AI agents
+        </h1>
         <p class="lead">
-          Map Telegram Forum Topics 1:1 to agent workstreams, capture phone screenshots &amp; PDFs directly into desktop prompt pills, push CI/task alerts, and collect human-in-the-loop approvals — with zero polling CRONs and zero servers to host.
+          Render interactive Mini App tables, charts, Git diffs &amp; 1-tap forms, speak in both directions with 48 kHz Opus voice &amp; neural TTS, map Forum Topics 1:1 to agent workspaces, and capture mobile albums into desktop prompt pills — at 0 idle LLM tokens.
         </p>
+
         <div class="cta-row">
           <a class="btn btn-primary" href="#setup">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
             </svg>
-            Quick Install (20s)
+            20-Second Setup
+          </a>
+          <a class="btn" href="#playground">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 9h6v6H9z"/>
+            </svg>
+            Try Live Mini App
           </a>
           <a class="btn" href="https://github.com/zyr3x/antigravity-telegram-bridge">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.06.79 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/>
             </svg>
-            View on GitHub
+            GitHub · v2.4.0
           </a>
           <a
             class="btn"
             href="antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/telegram-bridge"
-            title="Opens the Antigravity App Marketplace (activates direct plugin card once listed)"
+            title="Opens the Antigravity Marketplace (direct card activates once listed)"
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
             </svg>
             Open in Antigravity
           </a>
         </div>
+
         <div class="cmd-box">
-          <code id="install-cmd">agy plugin install https://github.com/zyr3x/antigravity-telegram-bridge</code>
-          <button type="button" class="btn" id="copy-btn" style="padding:5px 10px;font-size:12px">Copy</button>
+          <code id="install-cmd" style="background:transparent;padding:0">agy plugin install https://github.com/zyr3x/antigravity-telegram-bridge</code>
+          <button type="button" class="btn btn-sm" id="copy-btn">Copy</button>
+        </div>
+
+        <div class="kpi-strip" aria-label="Key capabilities">
+          <div class="kpi-box">
+            <div class="kpi-val">0 Tokens</div>
+            <div class="kpi-lbl">Idle long-polling &amp; local /menu, /chats, /voice</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">5 Mini Apps</div>
+            <div class="kpi-lbl">Sortable Table, KPI Chart, Git Diff, Cards, Form</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">2-Way Voice</div>
+            <div class="kpi-lbl">48 kHz Opus waveform bubbles + neural TTS</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">100% Local</div>
+            <div class="kpi-lbl">No webhooks, no ngrok, no relay servers</div>
+          </div>
         </div>
 
         <figure class="showcase" aria-label="Bridge for Telegram interactive MCP App Dashboard preview">
-          <img src="preview.png" alt="Bridge for Telegram Dashboard showing KPIs, Capture-to-Prompt Side Panel Inbox, and Multi-Chat Forum Topics Router" width="1320" height="820" />
+          <img src="preview.png" alt="Bridge for Telegram Dashboard showing Live KPIs, Capture-to-Prompt Side Panel Inbox, and Multi-Chat Forum Topics Router" width="1320" height="820" />
         </figure>
       </header>
 
-      <section id="features" class="grid">
-        <article class="card">
-          <div class="icon-badge" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-            </svg>
+      <!-- Live Interactive Mini App & Voice Playground -->
+      <section id="playground">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Interactive Playground</div>
+          <h2>Rich UI replies, Opus voice bubbles &amp; in-place menus — zero backend servers</h2>
+          <p>
+            Click the tabs on the right to interact with the real static Mini App viewer (<code>view.html#p=…</code>). Compressed DEFLATE payloads live entirely inside the URL <code>#hash</code> fragment — per RFC 3986, nothing is ever transmitted to any server.
+          </p>
+        </div>
+
+        <div class="playground">
+          <div class="phone-mock" aria-label="Simulated Telegram mobile conversation">
+            <div class="phone-top">
+              <div class="phone-bot">
+                <img src="logo.png" width="28" height="28" alt="" style="border-radius:7px" />
+                <div>
+                  <strong>Bridge for Telegram</strong>
+                  <span>● online · 0 idle tokens</span>
+                </div>
+              </div>
+              <span style="font-size:11px;color:var(--fg-2);font-family:var(--mono)">#backend-api</span>
+            </div>
+
+            <div class="tg-bubble-user">
+              <div class="voice-row">
+                <span class="play-circle" aria-hidden="true">▶</span>
+                <div>
+                  <div class="wave-bars" aria-hidden="true">
+                    <i style="height:7px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:11px"></i><i style="height:17px"></i><i style="height:20px"></i><i style="height:9px"></i><i style="height:15px"></i><i style="height:18px"></i><i style="height:12px"></i><i style="height:8px"></i><i style="height:16px"></i><i style="height:10px"></i>
+                  </div>
+                  <div style="font-size:10.5px;opacity:0.86">0:06 · Voice note (.ogg Opus)</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="tg-bubble">
+              <strong>📊 Service Health &amp; Release Diff Ready</strong>
+              <div style="color:var(--fg-2);margin-top:3px">
+                All 15 tests green, latency nominal. Long breakdown collapsed into 1 flip-page card:
+              </div>
+              <div class="tg-kb tg-kb-3">
+                <span class="tg-key">◀ Prev</span>
+                <span class="tg-key">📄 1 / 3</span>
+                <span class="tg-key">Next ▶</span>
+              </div>
+              <div class="tg-kb">
+                <span class="tg-key tg-key-accent">✨ Open Mini App</span>
+                <span class="tg-key">📊 Git Diff</span>
+                <span class="tg-key">✅ Proceed</span>
+                <span class="tg-key">📥 Full .md</span>
+              </div>
+            </div>
+
+            <div class="tg-bubble">
+              <div class="voice-row">
+                <span class="play-circle play-circle-bot" aria-hidden="true">▶</span>
+                <div>
+                  <div class="wave-bars" style="color:var(--accent)" aria-hidden="true">
+                    <i style="height:9px"></i><i style="height:16px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:19px"></i><i style="height:11px"></i><i style="height:17px"></i><i style="height:20px"></i><i style="height:13px"></i><i style="height:16px"></i><i style="height:9px"></i><i style="height:14px"></i><i style="height:7px"></i>
+                  </div>
+                  <div style="font-size:11px;color:var(--fg-2)">0:08 · Synthesized Opus Voice Reply · <code>/voice</code></div>
+                </div>
+              </div>
+              <div class="tg-kb">
+                <span class="tg-key">🎤 Auto: Voice→Voice</span>
+                <span class="tg-key">🔇 Off: Text Only</span>
+                <span class="tg-key">📋 Chats (◀ / ▶)</span>
+                <span class="tg-key">⬅️ Control Menu</span>
+              </div>
+            </div>
           </div>
-          <h3>Zero Idle Tokens</h3>
-          <p>A native background Sidecar runs Telegram long-polling at 0 LLM tokens. Lifecycle hooks deliver final answers and live tool progress directly from transcripts without extra tool calls.</p>
-        </article>
-        <article class="card">
-          <div class="icon-badge" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              <path d="M8 9h8"/><path d="M8 13h5"/>
-            </svg>
+
+          <div class="viewer-frame-card">
+            <div class="viewer-bar">
+              <div class="demo-tabs" role="tablist" aria-label="Live Mini App widget demos">
+                <button type="button" class="demo-tab" role="tab" aria-selected="true" data-demo="table">📊 Sortable Table</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="chart">📈 KPI Chart</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="diff">🧩 Git Diff</button>
+                <button type="button" class="demo-tab" role="tab" aria-selected="false" data-demo="form">🎛 1-Tap Form</button>
+              </div>
+              <a class="btn btn-sm" id="open-full-demo" href="view.html" target="_blank" rel="noopener">Open Full Tab ↗</a>
+            </div>
+            <iframe
+              id="demo-iframe"
+              class="viewer-iframe"
+              title="Live Bridge for Telegram Mini App Viewer"
+            ></iframe>
           </div>
-          <h3>Multi-Chat &amp; Forum Topics</h3>
-          <p>Turn a Telegram Supergroup with Topics into isolated agent workspaces (<code>#backend</code>, <code>#frontend</code>, <code>#ops</code>), each with its own model tier, <code>/join</code> / <code>/leave</code> lifecycle, and Reply-to-Route.</p>
-        </article>
-        <article class="card">
-          <div class="icon-badge" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
-              <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
-            </svg>
-          </div>
-          <h3>Capture-to-Prompt Inbox</h3>
-          <p>Forward whiteboard photos, PDFs, or voice notes from your phone into Telegram, then click <strong>Attach to Prompt</strong> in the Antigravity side panel to inject them as native context pills.</p>
-        </article>
-        <article class="card">
-          <div class="icon-badge" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="5" width="18" height="14" rx="3"/>
-              <path d="m9 12 2 2 4-4"/>
-            </svg>
-          </div>
-          <h3>Interactive Mini App UI &amp; Decisions</h3>
-          <p>Render sortable tables, KPI charts, syntax-colored Git diffs, and 1-tap forms directly inside Telegram via zero-server <code>#hash</code> Mini App views (<code>telegram_ui</code>), alongside smart Plan/Option buttons and <code>telegram_ask</code> approvals.</p>
-        </article>
-        <article class="card">
-          <div class="icon-badge" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
-              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
-            </svg>
-          </div>
-          <h3>Team Alerts &amp; Quiet Hours</h3>
-          <p>Route build alerts, tool errors, and long-task completion summaries to dedicated notification-only Telegram channels with configurable local Quiet Hours.</p>
-        </article>
-        <article class="card">
-          <div class="icon-badge" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-            </svg>
-          </div>
-          <h3>100% Local-First Privacy</h3>
-          <p>No third-party relay servers, no webhooks, no custom domain. Your bot token stays locally on disk (<code>chmod 0600</code>) and communicates exclusively with <code>api.telegram.org</code>.</p>
-        </article>
+        </div>
       </section>
 
+      <!-- 8-Card Bento Feature Grid -->
+      <section id="features">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Built for Daily Engineering Workflows</div>
+          <h2>Everything an AI team needs inside Telegram</h2>
+          <p>Designed around event hooks, local background sidecars, and multimodal files rather than token-draining polling loops.</p>
+        </div>
+
+        <div class="grid">
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+            </div>
+            <h3>Zero Idle Tokens</h3>
+            <p>A lightweight Node.js Sidecar handles <code>getUpdates</code> long-polling at 0 LLM tokens. Lifecycle hooks deliver final answers and live tool progress straight from transcripts.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18"/><path d="M9 21V9"/>
+              </svg>
+            </div>
+            <h3>Zero-Server Mini App Views</h3>
+            <p>Call <code>telegram_ui</code> to open sortable tables (with CSV copy), KPI charts, collapsible Git diffs, card boards, and 1-tap forms natively inside Telegram.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>
+              </svg>
+            </div>
+            <h3>2-Way Voice, Video Circles &amp; TTS</h3>
+            <p>Send voice notes or round video circles (<code>video_note</code>) and get playable 48 kHz Opus waveform replies via studio TTS or zero-key local OS speech synthesis.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10"/><path d="M7 12h6"/><path d="M7 16h4"/>
+              </svg>
+            </div>
+            <h3>In-Place Paginated Control Menu</h3>
+            <p>Browse up to 60 sessions in <code>/chats</code>, switch live <code>agy models</code>, or set per-chat <code>/voice</code> modes (<code>Auto</code>, <code>Off</code>, <code>Always</code>, <code>Voice Only</code>) with <code>◀ / ▶ / ⬅️ Back</code>.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/>
+              </svg>
+            </div>
+            <h3>Multi-Chat &amp; Forum Topics</h3>
+            <p>Map Supergroup Forum Topics 1:1 to isolated workspaces (<code>#backend</code>, <code>#frontend</code>, <code>#ops</code>), enable <code>@mention</code> mode in shared team chats, and use Reply-to-Route.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/>
+                <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+              </svg>
+            </div>
+            <h3>Capture Inbox &amp; Album Coalescing</h3>
+            <p>Drop multi-photo albums, iPhone <code>.mov</code> videos, PDFs, or GPS pins into Telegram — albums merge into 1 prompt or wait in the side panel for 1-click <strong>Attach to Prompt</strong>.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="3"/><path d="m9 12 2 2 4-4"/>
+              </svg>
+            </div>
+            <h3>Smart Cards &amp; Approvals</h3>
+            <p>Long outputs collapse into a single paginated reader (<code>◀ Prev · Next ▶</code> + <code>.md</code> file), Plans gain <code>Proceed / Revise</code> chips, and <code>telegram_ask</code> collects team sign-offs.</p>
+          </article>
+
+          <article class="card">
+            <div class="icon-badge" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </div>
+            <h3>100% Local-First Security</h3>
+            <p>Credentials stay on your machine (<code>chmod 0600</code>), pairing locks out after 5 invalid attempts, sensitive paths (<code>.ssh</code>, <code>.env</code>, keys) are egress-blocked, and 0 relays sit in between.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Architecture & Command Reference -->
+      <section id="architecture">
+        <div class="sec-head">
+          <div class="sec-eyebrow">Architecture</div>
+          <h2>Why event-driven Sidecar + Hooks beats polling &amp; webhooks</h2>
+          <p>Zero external infrastructure to host, zero idle token burn, and zero extra agent tool calls for routine replies.</p>
+        </div>
+
+        <div class="table-region" tabindex="0" role="region" aria-label="Architecture comparison table">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col">LLM Cron Polling Bots</th>
+                <th scope="col">Cloud Webhook Relays</th>
+                <th scope="col">Bridge for Telegram v2.4</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Idle Token Cost</strong></td>
+                <td>50k–200k+ tokens / day</td>
+                <td>0 tokens</td>
+                <td><span class="good-pill">0 tokens (Native Sidecar)</span></td>
+              </tr>
+              <tr>
+                <td><strong>Server / Domain Required</strong></td>
+                <td>None</td>
+                <td>VPS + HTTPS domain / tunnel</td>
+                <td><span class="good-pill">None (100% Local-First)</span></td>
+              </tr>
+              <tr>
+                <td><strong>Final Reply Delivery</strong></td>
+                <td>Extra MCP tool call every turn</td>
+                <td>Extra API / webhook hop</td>
+                <td><span class="good-pill">0 tool calls (Stop Hook)</span></td>
+              </tr>
+              <tr>
+                <td><strong>Rich Interactive UI</strong></td>
+                <td>Plain text walls</td>
+                <td>Requires hosted web backend</td>
+                <td><span class="good-pill">Zero-Server #hash Mini Apps</span></td>
+              </tr>
+              <tr>
+                <td><strong>2-Way Voice &amp; Video Circles</strong></td>
+                <td>Unsupported or raw <code>.oga</code> failure</td>
+                <td>External STT/TTS server</td>
+                <td><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <h3 style="margin-top:0">0-Token Local Telegram Commands</h3>
+            <p>Handled instantaneously by the local Sidecar without waking the LLM:</p>
+            <ul class="cmd-list">
+              <li><code>/menu · /status</code> <span>In-place control panel (Chats, Model, Voice, Mute)</span></li>
+              <li><code>/chats · /join</code> <span>Paginated browser (up to 60 sessions · ◀ / ▶ / ⬅️ Back)</span></li>
+              <li><code>/voice [mode]</code> <span><code>auto</code> (Voice→Voice), <code>off</code> (Text Only), <code>always</code>, <code>only</code></span></li>
+              <li><code>/model [id]</code> <span>Paginated picker for live <code>agy models</code> catalog</span></li>
+              <li><code>/new · /leave</code> <span>Start a fresh session or unsubscribe from current chat</span></li>
+              <li><code>/bind · /mute</code> <span>Bind Forum Topics or mute notifications</span></li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0">5 Lean MCP Tools</h3>
+            <p>Compact schemas keep context overhead minimal while unlocking full rich media:</p>
+            <ul class="cmd-list">
+              <li><code>open_dashboard</code> <span>5-tab live MCP App UI (<code>ui://</code>)</span></li>
+              <li><code>telegram_ui</code> <span>Mini App <code>table</code>, <code>chart</code>, <code>diff</code>, <code>cards</code>, <code>form</code></span></li>
+              <li><code>telegram_send</code> <span>Alerts, <code>ttsText</code> voice synthesis, media &amp; circles</span></li>
+              <li><code>telegram_ask</code> <span>Inline-button human-in-the-loop sign-offs</span></li>
+              <li><code>telegram_routes</code> <span>List routes, bind sessions &amp; create Forum Topics</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 20s Setup -->
       <section id="setup" class="steps">
-        <h2>20-Second Setup — No @userinfobot, No .env</h2>
-        <p class="steps-sub">Everything is configured inside the native Antigravity sidebar dashboard using a one-time 32-bit pairing code.</p>
+        <h2>20-Second Setup — No @userinfobot, No .env, No Server</h2>
+        <p class="steps-sub">Everything is configured inside the native Antigravity sidebar dashboard using a one-time 32-bit pairing deep link.</p>
         <div class="step-grid">
           <div class="step">
             <div class="step-num">1</div>
             <strong>Install &amp; Open Dashboard</strong>
-            <p>Click <strong>Bridge for Telegram</strong> in the Antigravity left sidebar — the plugin starts ready immediately.</p>
+            <p>Run the install command (or add from Marketplace) and click <strong>Bridge for Telegram</strong> in the Antigravity sidebar.</p>
           </div>
           <div class="step">
             <div class="step-num">2</div>
             <strong>Paste @BotFather Token</strong>
-            <p>Click <em>Open @BotFather</em>, create a bot, paste the token, and verify live via <code>getMe</code>.</p>
+            <p>Click <em>Open @BotFather</em>, create your bot, paste the token, and verify live via <code>getMe</code>.</p>
           </div>
           <div class="step">
             <div class="step-num">3</div>
             <strong>1-Tap Deep-Link Pair</strong>
-            <p>Click the one-time <code>t.me/&lt;bot&gt;?start=pair_XXXX</code> link and tap <strong>Start</strong>. Done.</p>
+            <p>Click the one-time <code>t.me/&lt;bot&gt;?start=pair_XXXX</code> link and tap <strong>Start</strong> in Telegram. Done.</p>
           </div>
         </div>
         <div class="wizard-shot">
@@ -426,14 +1008,16 @@
       </section>
 
       <footer>
-        <span>Bridge for Telegram · MIT · Built by zyr3x · Independent open-source project; not affiliated with Telegram FZ-LLC or Google LLC</span>
+        <span>Bridge for Telegram · MIT License · Built by zyr3x · Independent open-source project; not affiliated with, endorsed by, or sponsored by Telegram FZ-LLC or Google LLC.</span>
         <span>
+          <a href="view.html">Mini App Viewer</a> ·
           <a href="privacy.html">Privacy Policy</a> ·
-          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/issues">Issues</a> ·
-          <a href="https://antigravity.google/download">Download Antigravity</a>
+          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/releases">Releases</a> ·
+          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/issues">Issues</a>
         </span>
       </footer>
     </div>
+
     <script>
       document.getElementById("copy-btn").addEventListener("click", async (e) => {
         const text = document.getElementById("install-cmd").textContent;
@@ -445,6 +1029,32 @@
           e.target.textContent = "Select & Copy";
         }
       });
+
+      const DEMOS = {
+        table: "ZZDBasJAEIZfZZiCpxUqrdTmJlFRUComeBEP22SqSzY7YXeipOJz9d4nK0lu9Tgw3_9_MzcsjMsxQtGfllChGLGEESbkLyYjWJK2coYBpFyQg5QslSS-QYWhLkvtG4wwtiYrQLsGMrZ16eBMOicPwhDYC_z-gDUXgi9jhXw7xlw1ECd7VJhr0RjdsEcDRgeMuazYkRNUuOG89VrllnqHgAq372NYayGXtSKJaKkDHhV6vrYBB0xMTpn2sGVryaPCNbvTsJ1QPSscjaBsc_rrGjyqAybCFQxg6_nkKQRYMhftzvxCToYzby7kOvjtkd0YZ2BaVfB01uEMe0PXrjW2hpzAbL5YT9N5R7880h9VHWDP7bsHkKYJKnydQLH8hj2vtr3w5LnndqTznlqwr0tIuTIZ7LiWrnAUjWAV2GqhvAPH_-qO9_sf",
+        chart: "Zc9RSwJBEAfwrzLMQxitmXXIeW9iDwWWkWJQ9LDtTjrc3O5xu3dxyH330AgVX4f__P4zW8zZWczQbHQVUWHkKIQZvhHl0sLS5-TgAmY6kjMtLHTDbh1QYaiLQlctZvhOle_HfXDBloyu4Apm_E2mNULw4H0eoAkw7Bfs4MWLsFvD9HX-jAqtjhqzLXKkImD2sUXRXySY4b467BrJQu_RCv3vXqLCRktNmI1ThZZDKbpd_U1wnF4nOUSfY6cO2u4KmNTR9-9JuKGKKUDvBowWCUdgOjoDh8ktxLpy4QSceaMFFqLDBqaFDdAbFORqBYPGs6EjcpSckekYTGFPwSd2DJOyhBXTT4B5SY7sQUnOP71LoNllsfvsul8",
+        diff: "fZHRbtMwFIZf5egwoU512rUU2DJN6hCgCQRD6-BmmbST-Dg1dezIdla6KBIPwbtwz6PwJCjdJqRNcHeO9evz788trrSVmKLUSqHAqKNhTPGMDVNgeK2Vgt_ff8AXpwuGp_BBWw3HdQ1vbKkto8DQVBX5DaY4BaUNByiWZEuW8OsnDCcHMIZk2s-R6m0AlkySPUQHhTOG6tBjJEXCtMUtAtOLFi1VfZXgi3HhPI9jDKPqa0CBJKWO2tmA6WQqULLh-1Wg0XYLwPkcktlUzGA4m4rJc5jPUWAC4Dk23oKn9XEjtftEcXmIAocA4zGce7KhcJL7erN9WJ3cQOWsg9OyhNO6CaCch3M2XHqqYE3XrJyvIG_y3PAthtakI_A3Lt5qw8dhY4uBUlXNpYCLDBOdoYDgCwEZJkVK_Zqh0bmrm3C7JPn98Wx_1Q-uiZe7dzXvHtCCW6UQfcMCaorLtA8JCGzle21lChle97-WIXSHeNmJx0pDRT4mjX7s9eV_tU72xDMYTvbEwUOr7xanH0chem1LrTaDmjbGkbxvXjgbIhSuqj2HwBKO4MbofCRZGYp8RutFL-tVoxT7kfKuGvwDuCugBcPXbFI4gO6BmqudNqfAn73pntRHO-3fG0fRLbawQYZ95MWs8SbD3e6qV3TZdX8A",
+        form: "bZFNasMwEIWvMgwUEnAWKXTjXXA3Kf0JJHRTshjbYyMijYw0CoQQ6CF6wp6kyP2JF91q5n3vzdMZD0ZaLLHzwWGBatQylrgJvk2NGi9wz4P1J9hQIMfKIWKBMTlH4YQlrkU5UKPmyPBkxMBqGCDD4PP9AwJrChLhYfvyDOqBehYFI7AEpQGL0Xad_Vt2fokFtqSE5Rljqp3RR6rZYolblhYqL53pM2aVMVlt2LYRy7czCrmcu7EpKgcs0P5IdxR6Vqj-Bnoa8mZky02G-CGfmSnIadGwaCC7WMIsdzDHAlNcMEWdPkWl3ki_aEhyDfsCW-4oWcXyX8iluCYcJZvR-jfjWowaslCNM9gF6jrTwOxmfs0rydVj_j-n27sJ9uhNwyvLYcoda9sO_sACr3kBtt8fB16g8m6wnG-_mtTeWyaZumhIfNlfLl8"
+      };
+
+      const iframe = document.getElementById("demo-iframe");
+      const fullLink = document.getElementById("open-full-demo");
+      const tabs = Array.from(document.querySelectorAll(".demo-tab"));
+
+      function selectDemo(kind) {
+        const hash = DEMOS[kind] || DEMOS.table;
+        const url = "view.html#p=" + hash;
+        iframe.src = url;
+        fullLink.href = url;
+        for (const t of tabs) {
+          t.setAttribute("aria-selected", String(t.dataset.demo === kind));
+        }
+      }
+
+      for (const t of tabs) {
+        t.addEventListener("click", () => selectDemo(t.dataset.demo));
+      }
+      selectDemo("table");
     </script>
   </body>
 </html>

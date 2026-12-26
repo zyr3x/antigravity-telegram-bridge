@@ -462,7 +462,7 @@ async function sendStatusMessage(dataDir, config, chatId, threadId, route, opts 
     voiceMode === "off" ? "🔇 Off" : voiceMode === "always" ? "🔊 Always" : voiceMode === "only" ? "🗣 Only" : "🎤 Auto";
 
   const text = [
-    `<b>🔗 Bridge for Telegram v2.3</b>`,
+    `<b>🔗 Bridge for Telegram v2.4</b>`,
     ``,
     `• <b>Bot:</b> ${escapeHtml(botTag)}`,
     `• <b>Route:</b> ${escapeHtml(route?.label || chatId)} (${route?.autoReply ? "🟢 active" : "⏸ muted"})`,

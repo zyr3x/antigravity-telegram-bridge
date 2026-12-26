@@ -1,0 +1,50 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install & run unit tests before publishing
+        run: npm ci && npm test
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          cat << 'EOF' > /tmp/release_notes.md
+          ## Highlights
+
+          - **Zero-Server Interactive Telegram Mini App Views (`telegram_ui`):** Render sortable/searchable tables (with CSV export), KPI bar charts, collapsible syntax-colored Git diffs, filterable card boards, and 1-tap return forms natively inside Telegram via compressed `#hash` fragments (`0` external servers).
+          - **Bidirectional Voice, Video Circles & Speech Synthesis (`sendVoice` + TTS):** Native `.ogg` Opus incoming voice & round `video_note` ingestion for multimodal AI listening, plus playable 48 kHz Opus waveform voice replies synthesized via **Gemini 3.8 Flash TTS** (`gemini-3.8-flash-tts`) or **Zero-Key Local OS Neural TTS + FFmpeg Opus**.
+          - **Granular Voice Controls (`/voice` & Dashboard):** Per-chat and global modes (`Auto: Voice → Voice`, `Off: Text Only`, `Always Speak`, `Voice Bubble Only`) and incoming voice toggle.
+          - **In-Place Paginated Control Menu (`/menu`, `/chats`, `/model`):** Browse up to 60 conversations and live `agy models` catalogs with `◀ Prev / Next ▶` and `⬅️ Back` navigation inside one message (`0` LLM tokens).
+          - **Zero-Token Smart Reply Cards:** Automatic single-message paginated reader (`◀ Prev · Next ▶` + `📥 Full .md`), plus auto-attached `✅ Proceed` / `✏️ Revise`, `Option A–D`, and `📊 Git Diff` buttons.
+          - **Multi-Chat, Forum Topics & Rich Media:** Map Supergroup Forum Topics `1:1` to isolated workspaces, coalesce multi-photo albums into one turn, and capture mobile screenshots/PDFs/locations into the Antigravity Side Panel Inbox.
+
+          ### Quick Install
+          ```bash
+          agy plugin install https://github.com/zyr3x/antigravity-telegram-bridge
+          ```
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG — Bridge for Telegram" --notes-file /tmp/release_notes.md --latest
+          else
+            gh release create "$TAG" --title "$TAG — Bridge for Telegram" --notes-file /tmp/release_notes.md --latest
+          fi
