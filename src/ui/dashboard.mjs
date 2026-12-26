@@ -358,7 +358,7 @@ function renderWizard(container) {
   const step1Form = el(
     "form",
     {
-      class: "row",
+      class: "row-end",
       onSubmit: async (e) => {
         e.preventDefault();
         const val = tokenInput.value.trim();
@@ -483,7 +483,7 @@ function renderWizard(container) {
           },
         },
         el("div", { class: "field" }, manualIdInput),
-        el("button", { type: "submit", class: "btn btn-sm", text: "Add ID" })
+        el("button", { type: "submit", class: "btn", text: "Add ID" })
       )
     );
 
@@ -590,7 +590,7 @@ function renderOverview() {
   );
   const levelSelect = el(
     "select",
-    { id: "qs-level", "aria-label": "Message level", style: "max-width:130px" },
+    { id: "qs-level", "aria-label": "Message level" },
     el("option", { value: "none", text: "Plain" }),
     el("option", { value: "info", text: "🔵 Info" }),
     el("option", { value: "success", text: "🟢 Success" }),
@@ -624,7 +624,7 @@ function renderOverview() {
       },
     },
     el("div", { class: "card-title", text: "Quick Send" }),
-    el("div", { class: "row" }, routeSelect, levelSelect),
+    el("div", { class: "qs-controls" }, routeSelect, levelSelect),
     el("label", { for: "qs-text", class: "tiny", text: "Markdown supported · auto-escaped for Telegram HTML" }),
     msgInput,
     el("div", { class: "row-between" }, el("span", { class: "tiny", text: "0 LLM tokens used" }), el("button", { type: "submit", class: "btn btn-primary btn-sm", text: "Send Message" }))
@@ -981,10 +981,10 @@ function renderRoutes() {
         ),
         el(
           "div",
-          { class: "row-between" },
+          { class: "check-row" },
           el(
             "label",
-            { class: "row tiny", style: "cursor:pointer" },
+            { class: "check-label" },
             el("input", {
               type: "checkbox",
               class: "toggle-input",
@@ -995,7 +995,7 @@ function renderRoutes() {
           ),
           el(
             "label",
-            { class: "row tiny", style: "cursor:pointer" },
+            { class: "check-label" },
             el("input", {
               type: "checkbox",
               class: "toggle-input",
@@ -1007,7 +1007,7 @@ function renderRoutes() {
           (r.chatType === "group" || r.chatType === "supergroup") &&
             el(
               "label",
-              { class: "row tiny", style: "cursor:pointer" },
+              { class: "check-label" },
               el("input", {
                 type: "checkbox",
                 class: "toggle-input",
@@ -1107,10 +1107,10 @@ function renderRoutes() {
       el("div", { class: "muted", text: "Spins up a dedicated Topic in your Forum supergroup and binds it as an isolated route." }),
       el(
         "div",
-        { class: "row" },
+        { class: "row-end" },
         el("div", { class: "field" }, el("label", { for: "ft-chat", text: "Supergroup Chat ID" }), topicChat),
         el("div", { class: "field" }, el("label", { for: "ft-name", text: "Topic Name" }), topicName),
-        el("button", { type: "submit", class: "btn btn-sm", text: "Create Topic" })
+        el("button", { type: "submit", class: "btn", text: "Create Topic" })
       )
     )
   );
@@ -1213,12 +1213,12 @@ function renderEventsConfig() {
       ),
       el(
         "div",
-        { class: "row" },
+        { class: "row-end" },
         el("div", { class: "field" }, el("label", { for: "qh-start", text: "Quiet Start" }), qhStart),
         el("div", { class: "field" }, el("label", { for: "qh-end", text: "Quiet End" }), qhEnd),
         el("button", {
           type: "button",
-          class: "btn btn-sm",
+          class: "btn",
           text: "Save Hours",
           onClick: () => savePatch({ events: { quietHours: { start: qhStart.value, end: qhEnd.value } } }),
         })
