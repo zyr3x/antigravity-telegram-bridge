@@ -264,8 +264,9 @@ export async function sendToAntigravityConversation({ conversationId, content, m
     return { ok: true, via: "agentapi", raw: first.stdout };
   }
 
-  // If --as-user isn't permitted (non-sidecar process), retry without --as-user
-  if (asUser && /as-user|sidecar|permission/i.test(String(first.error || ""))) {
+  // If --as-user isn't permitted (e.g. non-sidecar caller or cross-project desktop conversation),
+  // retry automatically as a standard agentapi message (same as sidecar_sdk SidecarApp.sendMessage).
+  if (asUser && !/not[_ ]found|deleted/i.test(String(first.error || ""))) {
     const retry = await runAgentApi(["send-message", "--", String(conversationId), String(content)]);
     if (retry.ok) {
       return { ok: true, via: "agentapi-agent", raw: retry.stdout };
