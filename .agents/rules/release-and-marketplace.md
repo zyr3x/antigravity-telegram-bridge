@@ -11,7 +11,7 @@ Before cutting any release `vX.Y.Z`, update the exact version string in **all 3 
 
 1. `package.json` → `"version": "X.Y.Z"`
 2. `plugin.json` → `"version": "X.Y.Z"`
-3. `src/mcp-server.mjs` → **both** `buildSnapshot()` (`version: "X.Y.Z"`) **and** `new McpServer({ name: "telegram-bridge", version: "X.Y.Z" })`
+3. `src/mcp-server.mjs` → `SERVER_VERSION = "X.Y.Z"` (feeds **both** `createSnapshotController` / `buildSnapshot().version` **and** `new McpServer({ name: "telegram-bridge", version })`)
 
 Then run `npm run build` so `scripts/mcp-server.mjs` embeds the updated version.
 

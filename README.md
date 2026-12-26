@@ -96,13 +96,43 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 ---
 
+## Programmatic SDK &amp; Modular Extensions
+
+Want to build custom bots, CI notifiers, zero-token slash commands, or interactive Telegram Mini App cards on top of **Bridge for Telegram**? Import the zero-dependency ESM SDK (with full TypeScript declarations in `src/sdk/index.d.ts`):
+
+```js
+import { createTelegramBridge } from "telegram-bridge/sdk";
+
+const bridge = createTelegramBridge(); // auto-discovers PLUGIN_DATA
+
+// 1. Send a zero-server interactive Mini App table (auto-falls back to standalone .html if >7.5 KB)
+await bridge.ui({
+  kind: "table",
+  title: "Deploy Health",
+  data: { columns: ["Service", "Status"], rows: [["API", "Healthy"], ["Worker", "Healthy"]] },
+});
+
+// 2. Speak back as a 48 kHz Ogg Opus waveform voice bubble
+await bridge.speak({ text: "Deployment finished with all 20 tests passing." });
+
+// 3. Register a custom 0-token slash command (authorized admins only)
+const unregister = bridge.registerCommand("ping2", async ({ reply, args }) => {
+  await reply(`🏓 Pong ${args || "local"} (0 LLM tokens)`);
+}, { description: "Custom health ping" });
+```
+
+Clean subpath exports are also available for standalone building blocks: `telegram-bridge/ui`, `telegram-bridge/formatter`, `telegram-bridge/tts`, and `telegram-bridge/security`.
+
+---
+
 ## Development &amp; Verification
 
 ```bash
 npm install
 npm run build      # Bundles single-file MCP App HTML + zero-dep Node scripts
-npm test           # Runs unit tests (formatter, store, pairing, routing, transcript)
+npm test           # Runs all unit & SDK integration tests (tests/*.test.mjs)
 npm run validate   # Runs: agy plugin validate --strict .
+npm run check      # Full build + test + strict validation gate
 ```
 
 ## License &amp; Trademarks

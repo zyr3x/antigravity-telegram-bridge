@@ -14,10 +14,12 @@ Telegram Bot API (api.telegram.org)
    │   scripts/sidecar-daemon.mjs  (src/sidecar-daemon.mjs)
    │      ├─ single-poller lock (poller.lock.json), 409 backoff, album coalescing
    │      ├─ auto-restarts when bundle mtime changes
-   │      └─ delegates updates -> src/core/router.mjs
-   │            ├─ local slash cmds (/menu,/chats,/model,/voice,/bind,/mute,/ping) -> 0 tokens
-   │            ├─ interactive callbacks (pagination, smart UI, forms, asks) -> 0 tokens
-   │            └─ agent prompts -> src/core/agentapi.mjs -> Antigravity Conversation
+   │      └─ delegates updates -> src/core/router.mjs (facade)
+   │            ├─ src/core/router/registry.mjs  -> built-in + SDK custom commands & middlewares
+   │            ├─ src/core/router/menus.mjs     -> paginated /chats, /model, /voice, /status screens
+   │            ├─ src/core/router/commands.mjs  -> pairing & local/custom commands (0 tokens)
+   │            ├─ src/core/router/callbacks.mjs -> inline menus, smart decks, approvals (0 tokens)
+   │            └─ src/core/router/dispatch.mjs  -> rich media/albums -> src/core/agentapi.mjs
    │
    ├── Lifecycle Hooks (hooks.json -> scripts/hook-runner.mjs -> src/hook-runner.mjs)
    │      ├─ SessionStart -> registers session; injects 1-line hint ONLY if bound
@@ -25,10 +27,14 @@ Telegram Bot API (api.telegram.org)
    │      ├─ PostToolUse  -> fast exit on success; error alert on failure
    │      └─ Stop         -> extracts reply from transcript.jsonl -> HTML/Smart Deck/TTS Voice
    │
-   └── MCP Server + UI (mcp_config.json -> scripts/mcp-server.mjs -> src/mcp-server.mjs)
-          ├─ 5 model-visible tools: open_dashboard, telegram_send, telegram_ask, telegram_routes, telegram_ui
-          ├─ 1 app-only controller: ui_action (hidden from model context)
-          └─ 2 ui:// MCP App resources: Dashboard (src/ui/dashboard.*) & Status Card (src/ui/status-card.*)
+   ├── MCP Server + UI (mcp_config.json -> scripts/mcp-server.mjs -> src/mcp-server.mjs)
+   │      ├─ src/mcp/snapshot.mjs   -> buildSnapshot, model discovery, fallback poller, route resolver
+   │      ├─ src/mcp/tools.mjs      -> 5 model-visible tools (open_dashboard, telegram_send/ask/routes/ui)
+   │      ├─ src/mcp/ui-actions.mjs -> app-only ui_action controller (18 actions, hidden from model)
+   │      └─ 2 ui:// MCP App resources -> Dashboard (src/ui/dashboard.mjs + views/*) & Status Card
+   │
+   └── Programmatic SDK (src/sdk/index.mjs + src/sdk/index.d.ts)
+          └─ createTelegramBridge() + custom command/middleware hooks + functional utilities
 ```
 
 ---
@@ -37,74 +43,71 @@ Telegram Bot API (api.telegram.org)
 
 | File | Lines | Responsibility | Key Exports / Anchors |
 | --- | --- | --- | --- |
-| `src/core/paths.mjs` | 101 | Canonical `PLUGIN_DATA` resolution (env > `--data-dir` > `PLUGIN_DATA` > `~/.gemini/.telegram-bridge-datadir` pointer > default) | `resolveDataDir` (L56), `getDataPaths` (L89) |
-| `src/core/store.mjs` | 530 | Atomic `0600` JSON persistence (`config.json`, `state.json`, `events.jsonl`), pruning, pairing TTL/lockout, route & voice resolution, quiet hours, poller lease, v1 `.env` migration | `createDefaultConfig` (L14), `createDefaultState` (L51), `loadConfig`/`saveConfig`/`updateConfig` (L143-L159), `loadState`/`saveState`/`updateState` (L161-L228), `appendEvent`/`readEvents` (L230-L276), `resolveEffectiveVoiceMode` (L307), `acquirePollerLock`/`readPollerLock`/`releasePollerLock` (L431-L474), `detectLegacyEnv` (L479) |
-| `src/core/telegram-api.mjs` | 476 | Direct `fetch` wrapper for `api.telegram.org`, secret redaction, retries, HTML fallback, media uploads (`sendVoice`/`sendVideoNote`/etc.), attachment inspection & `<20 MB` download | `redactToken` (L7), `getMe` (L103), `setMyCommands` (L107), `getUpdates` (L111), `sendMessage` (L123), `editMessageText` (L167), `createForumTopic` (L221), `sendMedia` (L259), `extractAttachmentInfo` (L292), `downloadAttachment` (L365), `sendBufferDocument` (L436), `buildInlineKeyboard` (L458) |
-| `src/core/agentapi.mjs` | 299 | Live `agy models` discovery, `ANTIGRAVITY_AGENTAPI_EXE` subcommand dispatch, `ConversationService` HTTP fallback, stale `ANTIGRAVITY_PROJECT_ID` recovery, `--as-user` fallback | `DEFAULT_ANTIGRAVITY_MODELS` (L13), `parseAgyModelsOutput` (L34), `discoverAvailableModels` (L55), `resolveAgentApiInvocation` (L83), `listAntigravityConversations` (L181), `createAntigravityConversation` (L197), `sendToAntigravityConversation` (L256), `getAgentApiDiagnostics` (L291) |
-| `src/core/router.mjs` | 1629 | Full inbound Telegram state machine: 1-tap pairing, auth checks, in-place paginated `/menu` / `/chats` / `/model` / `/voice` screens, callback queries (`sui:*`, `ask:*`, menus), Reply-to-Route, rich media & album prompt assembly | `BOT_COMMANDS` (L42), `handlePairing` (L188), `sendChatsPicker` (L287), `sendModelsPicker` (L356), `sendVoiceSettingsPicker` (L403), `sendStatusMessage` (L451), `handleLocalCommand` (L494), `handleCallbackQuery` (L749), `dispatchPromptToAgent` (L1206), `processTelegramUpdate` (L1340) |
-| `src/core/formatter.mjs` | 159 | Markdown → Telegram-safe HTML converter (stashes code blocks/links, escapes raw `<>&`, strips `file://` hrefs) & balanced chunk splitter under 4096 chars | `LEVEL_PREFIXES` (L1), `escapeHtml` (L9), `markdownToTelegramHtml` (L25), `splitMarkdownForTelegram` (L90), `formatWithLevel` (L156) |
-| `src/core/smart-ui.mjs` | 253 | Zero-server Mini App URL `#p=` DEFLATE+base64url codec, smart reply pattern detector (`PLAN`, `Option A–D`, `CHANGE`), deck keyboard builder, workspace `git diff` collector & widget HTML preview | `DEFAULT_VIEWER_URL` (L5), `MAX_WEBAPP_URL_LEN` (L6), `encodeUiFragment`/`decodeUiFragment` (L12-L21), `buildViewerUrl` (L24), `analyzeAssistantReply` (L45), `buildDeckKeyboard` (L83), `collectWorkspaceGitDiff` (L137), `parseUnifiedDiffFiles` (L171), `renderWidgetTelegramPreview` (L196) |
-| `src/core/transcript.mjs` | 102 | Walks backwards in Antigravity `transcript.jsonl` to last `USER_INPUT` boundary; resolves `truncated_fields` from sibling `transcript_full.jsonl` | `extractLastAssistantTurn` (L39) |
-| `src/core/tts.mjs` | 352 | Speech synthesis (`gemini-3.8-flash-tts` + zero-key macOS `say` / Windows SAPI / Linux `espeak-ng`), Markdown-to-speech sanitizer, FFmpeg 48 kHz mono Ogg Opus transcoding | `resolveFfmpegBin` (L27), `stripMarkdownForSpeech` (L47), `ensureVoiceOggOpus` (L83), `synthesizeSpeech` (L312) |
+| `src/core/paths.mjs` | 101 | Canonical `PLUGIN_DATA` resolution (env > `--data-dir` > `PLUGIN_DATA` > `~/.gemini/.telegram-bridge-datadir` > default) | `resolveDataDir` (L56), `getDataPaths` (L89) |
+| `src/core/security.mjs` | 51 | Exfiltration guard blocking `config.json`, `.ssh`, `.aws`, `.gnupg`, `.kube`, `.env*`, keys/certs | `isBlockedMediaPath` (L19) |
+| `src/core/store.mjs` | 530 | Atomic `0600` JSON persistence (`config.json`, `state.json`, `events.jsonl`), pruning, pairing TTL/lockout, routes, voice resolution, quiet hours, poller lease | `createDefaultConfig` (L14), `createDefaultState` (L51), `loadConfig`/`saveConfig`/`updateConfig`, `loadState`/`saveState`/`updateState`, `resolveEffectiveVoiceMode`, `acquirePollerLock` |
+| `src/core/telegram-api.mjs` | 476 | Direct `fetch` wrapper for `api.telegram.org`, token redaction, retries, HTML fallback, media uploads, attachment download (`<20 MB`) | `redactToken` (L7), `getMe`, `setMyCommands`, `getUpdates`, `sendMessage`, `editMessageText`, `createForumTopic`, `sendMedia`, `extractAttachmentInfo`, `downloadAttachment`, `sendBufferDocument`, `buildInlineKeyboard` |
+| `src/core/agentapi.mjs` | 299 | Live `agy models` discovery, `ANTIGRAVITY_AGENTAPI_EXE` subcommand dispatch, `ConversationService` fallback, stale `ANTIGRAVITY_PROJECT_ID` retry, `--as-user` fallback | `DEFAULT_ANTIGRAVITY_MODELS`, `parseAgyModelsOutput`, `discoverAvailableModels`, `resolveAgentApiInvocation`, `listAntigravityConversations`, `createAntigravityConversation`, `sendToAntigravityConversation` |
+| `src/core/formatter.mjs` | 159 | Markdown → Telegram-safe HTML converter & balanced chunk splitter under 4096 chars | `LEVEL_PREFIXES`, `escapeHtml`, `markdownToTelegramHtml`, `splitMarkdownForTelegram`, `formatWithLevel` |
+| `src/core/smart-ui.mjs` | 253 | Zero-server Mini App `#p=` DEFLATE+base64url codec, smart reply detector (`PLAN`/`Option A–D`/`CHANGE`), deck keyboard builder, workspace `git diff` collector & previews | `DEFAULT_VIEWER_URL`, `MAX_WEBAPP_URL_LEN`, `encodeUiFragment`, `decodeUiFragment`, `buildViewerUrl`, `analyzeAssistantReply`, `buildDeckKeyboard`, `collectWorkspaceGitDiff`, `parseUnifiedDiffFiles`, `renderWidgetTelegramPreview` |
+| `src/core/transcript.mjs` | 102 | Extracts latest assistant turn from `transcript.jsonl`, resolving `truncated_fields` via `transcript_full.jsonl` | `extractLastAssistantTurn` (L39) |
+| `src/core/tts.mjs` | 352 | Speech synthesis (`gemini-3.8-flash-tts` + zero-key OS TTS), Markdown sanitizer, FFmpeg 48 kHz mono Ogg Opus transcoding | `resolveFfmpegBin`, `stripMarkdownForSpeech`, `ensureVoiceOggOpus`, `synthesizeSpeech` |
+
+### Modular Router (`src/core/router.mjs` + `src/core/router/`)
+
+| File | Lines | Responsibility | Key Exports |
+| --- | --- | --- | --- |
+| `src/core/router.mjs` | 148 | Backwards-compatible facade orchestrating updates (callbacks → pairing → bot/admin gate → middleware → forms → commands → dispatch) | `processTelegramUpdate`, re-exports all `registry.mjs` APIs |
+| `src/core/router/registry.mjs` | 141 | Built-in `BOT_COMMANDS` + zero-token custom slash-command & update-middleware extension registry | `BOT_COMMANDS`, `registerRouterCommand`, `unregisterRouterCommand`, `getRegisteredCommand`, `getAllBotCommands`, `registerUpdateMiddleware`, `unregisterUpdateMiddleware`, `getRegisteredMiddlewares`, `clearRouterExtensions` |
+| `src/core/router/menus.mjs` | 352 | In-place paginated `/chats`, `/model`, `/voice`, `/status` screens and route/session helpers | `extractCommand`, `ensureRoute`, `deliverMenuScreen`, `sendChatsPicker`, `sendModelsPicker`, `sendVoiceSettingsPicker`, `sendStatusMessage` |
+| `src/core/router/commands.mjs` | 401 | 1-tap pairing, built-in local slash commands, and custom SDK command execution | `handlePairing`, `handleLocalCommand` |
+| `src/core/router/callbacks.mjs` | 496 | Inline keyboard callbacks (`act:*`, `chpg:*`, `mdpg:*`, `vc:*`, `sw:*`, `md:*`, `sui:*`, `ask:*`) | `handleCallbackQuery` |
+| `src/core/router/dispatch.mjs` | 377 | Rich media extraction (`video_note`, albums, stickers, GPS, contacts, polls, `>20 MB`), Reply-to-Route, inbox capture & agent prompt dispatch | `dispatchPromptToAgent`, `handleInboundMessageDispatch` |
 
 ---
 
-## 3. Entrypoints & Generated Bundles
+## 3. MCP Server, Programmatic SDK & Generated Bundles
 
-| Source File | Built Artifact (Committed — Never Edit Manually) | Purpose |
+| File | Lines | Built Artifact / Role |
 | --- | --- | --- |
-| `src/mcp-server.mjs` (1781 L) | `scripts/mcp-server.mjs` | Stdio MCP server (`open_dashboard` L388, `telegram_send` L438, `telegram_ask` L698, `telegram_routes` L850, `telegram_ui` L961, `ui_action` L1156), `isBlockedMediaPath` (L100), `buildSnapshot` (L143, version L193), `McpServer` (version L325), `pollUpdatesOnceIfUnowned` (L237) |
-| `src/sidecar-daemon.mjs` (211 L) | `scripts/sidecar-daemon.mjs` | Long-polling daemon (`hasBundleUpdatedOnDisk` L31, `runLoop` L56, 409 backoff L111, offset-before-process L128, 350 ms album coalescing L137) |
-| `src/hook-runner.mjs` (468 L) | `scripts/hook-runner.mjs` | Stdin/stdout hook dispatcher (`session-start` L67, `pre-tool` L112, `post-tool` L144, `stop` L184) — always fails open (`exit 0`) |
-| `scripts/build.mjs` (92 L) | — | esbuild bundler: compiles browser UI + `docs/view.html` into `src/ui/generated-html.mjs`, and bundles 3 zero-dep Node ESM scripts into `scripts/*.mjs` |
+| `src/mcp-server.mjs` | 133 | Lean entrypoint (`SERVER_VERSION = "2.4.0"`, `createMcpServer()`, `ui://` resources, `isBlockedMediaPath` re-export, symlink-safe direct execution) → `scripts/mcp-server.mjs` |
+| `src/mcp/snapshot.mjs` | 242 | `createSnapshotController({ dataDir, version })` (`buildSnapshot`, `triggerBackgroundModelDiscovery`, `pollUpdatesOnceIfUnowned`, `resolveTargetRoute`, `syncBotCommandsOnce`) |
+| `src/mcp/tools.mjs` | 809 | `registerModelTools(server, ctx)` (`open_dashboard`, `telegram_send`, `telegram_ask`, `telegram_routes`, `telegram_ui`) |
+| `src/mcp/ui-actions.mjs` | 666 | `registerUiActions(server, ctx)` (app-only `ui_action` controller with 18 dashboard actions) |
+| `src/sidecar-daemon.mjs` | 211 | Long-polling daemon (`hasBundleUpdatedOnDisk`, `409` backoff, offset-before-process, album coalescing) → `scripts/sidecar-daemon.mjs` |
+| `src/hook-runner.mjs` | 468 | Stdin/stdout hook dispatcher (`session-start`, `pre-tool`, `post-tool`, `stop`) — always fails open → `scripts/hook-runner.mjs` |
+| `src/sdk/index.mjs` | 793 | Zero-dep programmatic ESM SDK (`createTelegramBridge()` + 32 functional re-exports; exported via `package.json` `exports`) |
+| `src/sdk/index.d.ts` | 523 | Complete TypeScript definitions for all 33 SDK exports and widget/extension types |
+| `scripts/build.mjs` | 92 | esbuild bundler compiling `src/ui/` + `docs/view.html` into `src/ui/generated-html.mjs` and zero-dep `scripts/*.mjs` |
 
 ---
 
-## 4. UI & Public Static Site (`src/ui/` & `docs/`)
+## 4. Dashboard UI & Public Static Site (`src/ui/` & `docs/`)
 
 | File | Lines | Purpose |
 | --- | --- | --- |
-| `src/ui/dashboard.mjs` / `.html` / `.css` | 1528 / 58 / 626 | Full-page & side-panel MCP App Dashboard (Setup Wizard, Overview, Capture Inbox, Chats & Topics Routes, Events & Voice/TTS, Live Feed) |
+| `src/ui/dashboard.mjs` | 284 | Lean MCP App shell (`App`, RPC `callAction`, live polling, tabs, header, theme host context) |
+| `src/ui/lib/dom.mjs` | 104 | Safe `textContent`-only DOM builder (`el`), `showToast`, `relTime`, `getModelOptions`, `computeSnapshotSig`, `isUserEditing` |
+| `src/ui/views/{wizard,overview,inbox,routes,events,feed}.mjs` | 100–288 each | Modular per-tab view renderers (`wizard` 217L, `overview` 230L, `inbox` 155L, `routes` 287L, `events` 288L, `feed` 100L) |
+| `src/ui/dashboard.html` / `.css` | 58 / 626 | Dashboard markup & styles |
 | `src/ui/status-card.mjs` / `.html` | 77 / 86 | Compact inline status card rendered in chat after MCP tool calls |
-| `src/ui/logo-64.png` | binary | Base64-inlined logo for MCP App HTML (`scripts/build.mjs`) |
 | `src/ui/generated-html.mjs` | 4 (generated) | Auto-generated single-file `DASHBOARD_HTML`, `STATUS_CARD_HTML`, `VIEWER_HTML` — **never hand-edit** |
-| `docs/index.html` | 1060 | GitHub Pages flagship landing page with live interactive Mini App Playground |
-| `docs/view.html` | 705 | Zero-server Telegram Mini App viewer (inflates `#p=...` or reads `window.__INLINE_UI_PAYLOAD__` in standalone HTML fallback) |
+| `docs/index.html` | 970 | Flagship dark landing page with optical glass hero (`docs/hero-bg.webp`), ambient canvas, 3D showcase stage, and 5-view live cockpit |
+| `docs/view.html` | 756 | Zero-server Telegram Mini App viewer (`hashchange` + `postMessage` theme/height sync, `#p=` DEFLATE decoder & standalone HTML fallback) |
 | `docs/privacy.html` | 60 | Public Privacy Policy linked in Marketplace submission |
 
 ---
 
-## 5. Plugin Manifests, Hooks, Skill, Tests & CI
+## 5. Manifests, Tests, Runtime Data & Verification
 
 | File | Purpose |
 | --- | --- |
-| `plugin.json` | Antigravity plugin manifest (`name: "telegram-bridge"`, `version`, `displayName`, `logo`, `suggestedPrompts`) — **version sync target #1** |
-| `package.json` | Build/test/validate scripts (`build`, `test`, `validate`, `check`) & devDependencies (`esbuild`, MCP SDK, `zod`) — **version sync target #2** |
-| `mcp_config.json` | Launches `node ${PLUGIN_ROOT}/scripts/mcp-server.mjs --data-dir ${PLUGIN_DATA}` |
-| `hooks.json` | Registers `SessionStart`, `PreToolUse`, `PostToolUse`, `Stop` commands against `./scripts/hook-runner.mjs` |
-| `sidecars/telegram-listener/sidecar.json` | Sidecar descriptor (`command: "node"`, `args: ["../../scripts/sidecar-daemon.mjs"]`, `restart_policy: "always"`) |
+| `plugin.json` / `package.json` | Plugin manifest & package metadata (`exports`, `types`, `build`, `test`, `validate`, `check`) — version synced with `SERVER_VERSION` in `src/mcp-server.mjs` |
+| `mcp_config.json` / `hooks.json` / `sidecars/telegram-listener/sidecar.json` | Antigravity plugin runtime wiring |
 | `skills/telegram-bridge/SKILL.md` | **End-user** agent skill shipped with the plugin (never put internal dev-harness docs here) |
-| `tests/core.test.mjs` (1108 L) | 15 integration/unit tests covering formatter, store, transcript, hooks, MCP stdio protocol, router, sidecar boot, security, agentapi, paginated menus, voice/TTS, smart-ui, and rich media |
-| `.github/workflows/validate.yml` | CI on `main`/PR: `npm ci`, `npm run build`, `git diff --exit-code scripts/ src/ui/generated-html.mjs`, `npm test` |
-| `.github/workflows/release.yml` | Automated GitHub Release publisher on pushed `v*` tags (runs `npm ci && npm test`, publishes `--latest` release) |
+| `tests/core.test.mjs` (1108 L) | 15 core/integration tests (formatter, store, transcript, hooks, MCP stdio, router, sidecar, security, agentapi, menus, voice/TTS, smart-ui, rich media) |
+| `tests/sdk.test.mjs` (507 L) | 5 SDK & extension tests (`createTelegramBridge`, `isBlockedMediaPath`, `ui()` DM/group/standalone fallback, custom commands & middlewares, `.d.ts` & `package.json` export parity) |
+| `.github/workflows/{validate,release}.yml` | CI bundle-parity + test gate and automated GitHub Release publisher on `v*` tags |
 
----
-
-## 6. Runtime Data Directory (`PLUGIN_DATA`)
-
-Resolved by `src/core/paths.mjs` (`resolveDataDir`), defaulting to `~/.gemini/antigravity/plugin_data/telegram-bridge` (or overridden via `TG_BRIDGE_DATA_DIR` in tests):
-
-- `config.json` (`0600`) — bot token, admins, routes, event flags, TTS settings (**never log or commit**)
-- `state.json` (`0600`) — `offset`, `pairing`, `sessions`, `messageMap`, `inbox`, `pendingAsks`, `decks`, `pendingForms`, `availableModels`, `stats`, `daemon`
-- `events.jsonl` (`0600`) — rolling JSONL feed (last 250 events) for live debugging
-- `poller.lock.json` (`0600`) — single-poller lease (`pid`, `owner`, `acquiredAt`, `heartbeatAt`)
-- `uploads/` — downloaded Telegram attachments (`.ogg`, `.mp4`, photos, documents)
-
----
-
-## 7. Quick Verification Commands
-
-- `npm run build` — rebuild `src/ui/generated-html.mjs` and zero-dep `scripts/*.mjs`
-- `npm test` — run `node --test tests/*.test.mjs`
-- `npm run validate` — run `agy plugin validate --strict .`
-- `npm run check` — full gate (`build` + `test` + `validate`, must exit 0 with 0 warnings)
+- **Runtime Data (`PLUGIN_DATA`):** `config.json` (`0600`), `state.json` (`0600`), `events.jsonl` (`0600`), `poller.lock.json` (`0600`), `uploads/`.
+- **Verification Gate:** `npm run check` (`npm run build && npm test && agy plugin validate --strict .` — must pass with `0` errors and `0` warnings).

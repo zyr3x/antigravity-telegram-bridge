@@ -9,7 +9,7 @@ tags:
 
 # Gotcha: `isBlockedMediaPath()` Security Guardrail
 
-**Source:** `src/mcp-server.mjs#L100-L129` (enforced in `telegram_send` at `src/mcp-server.mjs#L566`)
+**Sources:** `src/core/security.mjs#L19-L51` (re-exported at `src/mcp-server.mjs#L17`; enforced in `telegram_send` at `src/mcp/tools.mjs` and in SDK `bridge.send()` at `src/sdk/index.mjs#L197`)
 
 ## Why It Exists
 

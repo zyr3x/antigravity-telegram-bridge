@@ -64,9 +64,10 @@ When a task splits into **2+ independent slices**, run dedicated subagents or `/
 
 - **Self-contained briefs:** Every worker receives exact repo-relative file paths, an explicit non-overlapping write scope, acceptance criteria, and required test assertions.
 - **Clean File-Ownership Slices:**
-  - **Routing & Commands:** `src/core/router.mjs`, `src/core/agentapi.mjs`, `src/core/store.mjs`, `src/core/paths.mjs`
+  - **Routing & Commands:** `src/core/router.mjs`, `src/core/router/*.mjs`, `src/core/agentapi.mjs`, `src/core/store.mjs`, `src/core/paths.mjs`, `src/core/security.mjs`
   - **Hooks & Sidecar Runtime:** `src/hook-runner.mjs`, `src/sidecar-daemon.mjs`, `src/core/transcript.mjs`, `src/core/tts.mjs`, `src/core/telegram-api.mjs`
-  - **MCP Server & Smart UI:** `src/mcp-server.mjs`, `src/core/smart-ui.mjs`, `src/core/formatter.mjs`
+  - **MCP Server & Smart UI:** `src/mcp-server.mjs`, `src/mcp/*.mjs`, `src/core/smart-ui.mjs`, `src/core/formatter.mjs`
+  - **Programmatic SDK:** `src/sdk/index.mjs`, `src/sdk/index.d.ts`, `tests/sdk.test.mjs`
   - **Dashboard UI & Static Site/Mini App:** `src/ui/*` (excluding `src/ui/generated-html.mjs`), `docs/{index,view,privacy}.html`
   - **Tests:** `tests/core.test.mjs` or isolated module suites `tests/<module>.test.mjs` (`package.json` runs `node --test tests/*.test.mjs`)
 - **Single-Integrator Build Rule:** Parallel workers edit **only source files** and do not commit competing diffs in `scripts/*.mjs` or `src/ui/generated-html.mjs`. One coordinator/integrator merges all slices and runs `npm run build && npm run check`.

@@ -14,4 +14,4 @@ Use `.agents/features/FR-TEMPLATE.md` when drafting a new blueprint and update t
 
 | ID | Title | Status | Tags | Target Release | File |
 | --- | --- | --- | --- | --- | --- |
-| — | *(No active FRs yet — copy `FR-TEMPLATE.md` to create `FR-001-<slug>.md`)* | — | — | — | `.agents/features/FR-TEMPLATE.md` |
+| `FR-001` | Modular Submodule Decomposition & Extensible Zero-Dependency SDK | `done` | `architecture`, `modularity`, `sdk` | `v2.5.0` | `.agents/features/FR-001-modular-architecture-and-sdk.md` |

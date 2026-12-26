@@ -16,6 +16,7 @@ Central graph index for architectural decisions, verified gotchas, and shipped f
 - [[ADR-002-zero-server-mini-app-hash-views]] — Zero-server Telegram Mini App views via `#p=` DEFLATE fragments (`docs/view.html`)
 - [[ADR-003-zero-dep-esbuild-committed-bundles]] — Committed zero-dependency esbuild runtime scripts & inlined MCP App HTML
 - [[ADR-004-multi-agent-dev-architecture]] — Workspace `.agents/` isolation vs. end-user plugin surface + worktree parallelism
+- [[ADR-005-modular-submodules-and-public-sdk]] — Decomposing router, MCP server, and Dashboard UI into submodules + zero-dep typed SDK
 
 ## Verified Gotchas (`gotchas/`)
 
@@ -29,3 +30,4 @@ Central graph index for architectural decisions, verified gotchas, and shipped f
 ## Shipped Feature Notes (`feature-notes/`)
 
 - [[README|Feature Notes Index & Template]] — Concise "what shipped" records for completed `FR-XXX` blueprints
+- [[FR-001-modular-architecture-and-sdk]] — Modular submodule refactor (`router/`, `mcp/`, `ui/`) + zero-dependency typed SDK (`src/sdk/`)

@@ -3,6 +3,21 @@
   "version": "2.4.0",
   "private": true,
   "type": "module",
+  "types": "./src/sdk/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/sdk/index.d.ts",
+      "import": "./src/sdk/index.mjs"
+    },
+    "./sdk": {
+      "types": "./src/sdk/index.d.ts",
+      "import": "./src/sdk/index.mjs"
+    },
+    "./ui": "./src/core/smart-ui.mjs",
+    "./formatter": "./src/core/formatter.mjs",
+    "./tts": "./src/core/tts.mjs",
+    "./security": "./src/core/security.mjs"
+  },
   "description": "Event-driven Telegram Bridge plugin for Antigravity — zero idle tokens, interactive MCP App dashboard, multi-chat & forum topics, 1-tap pairing.",
   "license": "MIT",
   "engines": {
