@@ -25,6 +25,7 @@ import {
   parseDotEnv,
   readPollerLock,
   releasePollerLock,
+  resolveEffectiveVoiceMode,
   updateConfig,
   updateState,
 } from "../src/core/store.mjs";
@@ -586,6 +587,127 @@ console.log(JSON.stringify({ response: { sendMessage: { recipientId: args[args.l
   } finally {
     if (origExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
     else process.env.ANTIGRAVITY_AGENTAPI_EXE = origExe;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("menu & voice controls: paginated /chats with Prev/Next/Back in-place edits and /voice mode switching", async () => {
+  assert.equal(resolveEffectiveVoiceMode({ events: { voiceReplyMode: "auto" } }, { voiceMode: "off" }), "off");
+  assert.equal(resolveEffectiveVoiceMode({ events: { voiceReplyMode: "always" } }, { voiceMode: "inherit" }), "always");
+
+  const dir = makeTmpDir();
+  const origFetch = globalThis.fetch;
+  const origLs = process.env.ANTIGRAVITY_LS_ADDRESS;
+  delete process.env.ANTIGRAVITY_LS_ADDRESS;
+
+  const tgCalls = [];
+  globalThis.fetch = async (reqUrl, init) => {
+    const method = String(reqUrl).split("/").pop();
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    tgCalls.push({ method, body });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 400 } }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  try {
+    updateConfig(dir, (c) => {
+      c.botToken = "7123456:AAHmocktoken123456";
+      c.botInfo = { id: 7123456, username: "test_bridge_bot", first_name: "TestBot" };
+      c.admins = [{ id: "555", chatId: "555", username: "alex", firstName: "Alex" }];
+      c.routes = [
+        {
+          id: "rt_1",
+          label: "DM",
+          chatId: "555",
+          threadId: null,
+          chatType: "private",
+          mode: "interactive",
+          voiceMode: "inherit",
+          autoReply: true,
+        },
+      ];
+      return c;
+    });
+
+    // Seed 9 sessions so /chats spans 2 pages (6 on page 1, 3 on page 2)
+    updateState(dir, (s) => {
+      for (let i = 1; i <= 9; i++) {
+        const id = `conv-000${i}-aaaa`;
+        s.sessions[id] = {
+          id,
+          title: `Project Chat #${i}`,
+          status: "idle",
+          lastActiveAt: `2026-12-26T10:0${i}:00Z`,
+        };
+      }
+      return s;
+    });
+
+    // 1. /chats sends page 1/2 with Next ▶ and ⬅️ Back buttons
+    await processTelegramUpdate(dir, {
+      update_id: 700,
+      message: {
+        message_id: 90,
+        chat: { id: 555, type: "private" },
+        from: { id: 555, first_name: "Alex" },
+        text: "/chats",
+      },
+    });
+    const chatsSend = tgCalls.find((c) => c.method === "sendMessage");
+    assert.match(chatsSend.body.text, /page 1\/2/);
+    const cbsPage1 = chatsSend.body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+    assert.ok(cbsPage1.includes("chpg:1"), "Page 1 must include Next ▶ (chpg:1)");
+    assert.ok(cbsPage1.includes("act:menu"), "Chats picker must include ⬅️ Back (act:menu)");
+
+    // 2. Tapping Next ▶ (chpg:1) edits message in-place to page 2/2 with ◀ Prev
+    tgCalls.length = 0;
+    await processTelegramUpdate(dir, {
+      update_id: 701,
+      callback_query: {
+        id: "cb_pg2",
+        from: { id: 555, first_name: "Alex" },
+        message: { message_id: 400, chat: { id: 555, type: "private" } },
+        data: "chpg:1",
+      },
+    });
+    const editPg2 = tgCalls.find((c) => c.method === "editMessageText");
+    assert.ok(editPg2, "chpg:1 must edit message in place");
+    assert.match(editPg2.body.text, /page 2\/2/);
+    const cbsPage2 = editPg2.body.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+    assert.ok(cbsPage2.includes("chpg:0"), "Page 2 must include ◀ Prev (chpg:0)");
+
+    // 3. Tapping ⬅️ Back (act:menu) edits in-place back to Main Control Menu
+    tgCalls.length = 0;
+    await processTelegramUpdate(dir, {
+      update_id: 702,
+      callback_query: {
+        id: "cb_back",
+        from: { id: 555, first_name: "Alex" },
+        message: { message_id: 400, chat: { id: 555, type: "private" } },
+        data: "act:menu",
+      },
+    });
+    const editMenu = tgCalls.find((c) => c.method === "editMessageText");
+    assert.ok(editMenu, "act:menu must edit message in place");
+    assert.match(editMenu.body.text, /Bridge for Telegram v2\.3/);
+
+    // 4. Tapping vc:off disables voice replies for this route
+    tgCalls.length = 0;
+    await processTelegramUpdate(dir, {
+      update_id: 703,
+      callback_query: {
+        id: "cb_vcoff",
+        from: { id: 555, first_name: "Alex" },
+        message: { message_id: 400, chat: { id: 555, type: "private" } },
+        data: "vc:off",
+      },
+    });
+    assert.equal(loadConfig(dir).routes[0].voiceMode, "off");
+  } finally {
+    globalThis.fetch = origFetch;
+    if (origLs !== undefined) process.env.ANTIGRAVITY_LS_ADDRESS = origLs;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

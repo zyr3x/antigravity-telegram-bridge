@@ -24,6 +24,7 @@ import {
   loadConfig,
   loadState,
   recordFailedPairingAttempt,
+  resolveEffectiveVoiceMode,
   updateConfig,
   updateState,
 } from "./store.mjs";
@@ -39,17 +40,28 @@ import {
 } from "./telegram-api.mjs";
 
 export const BOT_COMMANDS = [
-  { command: "chats", description: "Join or switch Antigravity conversation" },
-  { command: "join", description: "Join an active Antigravity conversation" },
-  { command: "leave", description: "Unsubscribe & detach from current conversation" },
+  { command: "menu", description: "Interactive control panel (Chats, Model, Voice)" },
+  { command: "chats", description: "Browse & join Antigravity conversations (paginated)" },
+  { command: "voice", description: "Voice reply mode (Auto, Always, Voice-Only, Off)" },
+  { command: "model", description: "Switch AI model for this chat/topic" },
   { command: "new", description: "Start a new conversation (/new [title])" },
+  { command: "leave", description: "Unsubscribe & detach from current conversation" },
   { command: "status", description: "Bridge status, active route & token savings" },
-  { command: "model", description: "Switch model tier for this chat/topic" },
   { command: "bind", description: "Register this chat or forum topic as a route" },
   { command: "mute", description: "Mute auto-replies without leaving" },
   { command: "unmute", description: "Unmute auto-replies" },
   { command: "help", description: "Show commands" },
 ];
+
+const CHATS_PAGE_SIZE = 6;
+const MODELS_PAGE_SIZE = 8;
+
+const VOICE_MODE_LABELS = {
+  auto: "🎤 Auto (Voice → Voice)",
+  always: "🔊 Always Voice",
+  only: "🗣 Voice Bubble Only",
+  off: "🔇 Off (Text Only)",
+};
 
 // Conservative estimate of LLM tokens avoided per local command or hook delivery vs v1 polling
 const TOKENS_SAVED_LOCAL_CMD = 1800;
@@ -117,7 +129,7 @@ function ensureRoute(dataDir, msg) {
   return route;
 }
 
-async function getMergedSessions(dataDir) {
+async function getMergedSessions(dataDir, maxLimit = 60) {
   const state = loadState(dataDir);
   const byId = new Map();
 
@@ -134,7 +146,7 @@ async function getMergedSessions(dataDir) {
   }
 
   // Merge live Antigravity conversations when ConversationService is reachable
-  const live = await listAntigravityConversations({ pageSize: 15 });
+  const live = await listAntigravityConversations({ pageSize: maxLimit });
   for (const c of live) {
     const prev = byId.get(c.id) || {};
     byId.set(c.id, {
@@ -149,7 +161,20 @@ async function getMergedSessions(dataDir) {
 
   return Array.from(byId.values())
     .sort((a, b) => String(b.lastActiveAt).localeCompare(String(a.lastActiveAt)))
-    .slice(0, 12);
+    .slice(0, maxLimit);
+}
+
+async function deliverMenuScreen(token, { chatId, threadId, editMessageId = null, text, replyMarkup = null }) {
+  if (editMessageId) {
+    const edited = await editMessageText(token, {
+      chatId,
+      messageId: editMessageId,
+      text,
+      replyMarkup,
+    });
+    if (edited.ok) return edited;
+  }
+  return sendMessage(token, { chatId, threadId, text, replyMarkup });
 }
 
 function recordLocalCommandStat(dataDir) {
@@ -259,43 +284,172 @@ async function handlePairing(dataDir, config, msg, candidateCode) {
   return { handled: true, paired: true };
 }
 
-async function sendChatsPicker(dataDir, token, chatId, threadId, currentRoute) {
-  const sessions = await getMergedSessions(dataDir);
+async function sendChatsPicker(dataDir, token, chatId, threadId, currentRoute, opts = {}) {
+  const { page = 0, editMessageId = null } = opts;
+  const sessions = await getMergedSessions(dataDir, 60);
   if (sessions.length === 0) {
-    await sendMessage(token, {
+    await deliverMenuScreen(token, {
       chatId,
       threadId,
+      editMessageId,
       text: "💬 No recent Antigravity conversations recorded yet.\nSend any message to start a new one automatically, or run <code>/new My Task</code>.",
+      replyMarkup: buildInlineKeyboard([
+        [
+          { text: "➕ New Session", callback_data: "act:new" },
+          { text: "⬅️ Back", callback_data: "act:menu" },
+        ],
+      ]),
     });
     return;
   }
 
-  const lines = ["<b>📋 Antigravity Conversations</b>", ""];
+  const totalPages = Math.max(1, Math.ceil(sessions.length / CHATS_PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(totalPages - 1, Number(page) || 0));
+  const start = safePage * CHATS_PAGE_SIZE;
+  const slice = sessions.slice(start, start + CHATS_PAGE_SIZE);
+
+  const lines = [
+    `<b>📋 Antigravity Conversations</b> <i>(${sessions.length} total · page ${safePage + 1}/${totalPages})</i>`,
+    "",
+  ];
   const buttons = [];
 
-  sessions.slice(0, 8).forEach((s, idx) => {
+  slice.forEach((s, offset) => {
+    const num = start + offset + 1;
     const active = currentRoute?.conversationId === s.id;
     const icon = active ? "👉" : s.status === "running" ? "⚡" : "💬";
-    lines.push(`${icon} <b>${idx + 1}.</b> ${escapeHtml(s.title)} <code>(${s.id.slice(0, 8)})</code>`);
+    lines.push(`${icon} <b>${num}.</b> ${escapeHtml(s.title)} <code>(${s.id.slice(0, 8)})</code>`);
     buttons.push([
       {
-        text: `${active ? "✓ " : ""}${idx + 1}. ${s.title.slice(0, 36)}`,
+        text: `${active ? "✓ " : ""}${num}. ${s.title.slice(0, 36)}`,
         callback_data: `sw:${s.id.slice(0, 36)}`,
       },
     ]);
   });
 
-  buttons.push([{ text: "➕ Start Fresh Conversation", callback_data: "act:new" }]);
+  if (totalPages > 1) {
+    const navRow = [];
+    if (safePage > 0) {
+      navRow.push({ text: "◀ Prev", callback_data: `chpg:${safePage - 1}` });
+    }
+    navRow.push({ text: `📄 ${safePage + 1} / ${totalPages}`, callback_data: "act:noop" });
+    if (safePage < totalPages - 1) {
+      navRow.push({ text: "Next ▶", callback_data: `chpg:${safePage + 1}` });
+    }
+    buttons.push(navRow);
+  }
 
-  await sendMessage(token, {
+  buttons.push([
+    { text: "➕ New Session", callback_data: "act:new" },
+    { text: "⬅️ Back", callback_data: "act:menu" },
+  ]);
+
+  await deliverMenuScreen(token, {
     chatId,
     threadId,
+    editMessageId,
     text: lines.join("\n"),
     replyMarkup: buildInlineKeyboard(buttons),
   });
 }
 
-async function sendStatusMessage(dataDir, config, chatId, threadId, route) {
+async function sendModelsPicker(dataDir, config, chatId, threadId, route, opts = {}) {
+  const { page = 0, editMessageId = null } = opts;
+  const state = loadState(dataDir);
+  const catalog =
+    state.availableModels && state.availableModels.length > 1
+      ? state.availableModels
+      : DEFAULT_ANTIGRAVITY_MODELS;
+
+  const totalPages = Math.max(1, Math.ceil(catalog.length / MODELS_PAGE_SIZE));
+  const safePage = Math.max(0, Math.min(totalPages - 1, Number(page) || 0));
+  const slice = catalog.slice(safePage * MODELS_PAGE_SIZE, (safePage + 1) * MODELS_PAGE_SIZE);
+  const activeModel = route?.model || config.defaultModel || "inherit";
+  const current = catalog.find((t) => t.value === activeModel);
+
+  const rows = [];
+  for (let i = 0; i < slice.length; i += 2) {
+    rows.push(
+      slice.slice(i, i + 2).map((t) => ({
+        text: `${activeModel === t.value ? "✓ " : ""}${t.label}`,
+        callback_data: `md:${t.value}`,
+      }))
+    );
+  }
+
+  if (totalPages > 1) {
+    const navRow = [];
+    if (safePage > 0) navRow.push({ text: "◀ Prev", callback_data: `mdpg:${safePage - 1}` });
+    navRow.push({ text: `📄 ${safePage + 1} / ${totalPages}`, callback_data: "act:noop" });
+    if (safePage < totalPages - 1) navRow.push({ text: "Next ▶", callback_data: `mdpg:${safePage + 1}` });
+    rows.push(navRow);
+  }
+
+  rows.push([{ text: "⬅️ Back to Menu", callback_data: "act:menu" }]);
+
+  await deliverMenuScreen(config.botToken, {
+    chatId,
+    threadId,
+    editMessageId,
+    text:
+      `<b>🧠 AI Model Selection</b> <i>(page ${safePage + 1}/${totalPages})</i>\n\n` +
+      `• <b>Chat:</b> ${escapeHtml(route?.label || chatId)}\n` +
+      `• <b>Active:</b> <b>${escapeHtml(current?.label || activeModel)}</b>\n\n` +
+      `Tap a model below or send <code>/model &lt;id&gt;</code>:`,
+    replyMarkup: buildInlineKeyboard(rows),
+  });
+}
+
+async function sendVoiceSettingsPicker(dataDir, config, chatId, threadId, route, opts = {}) {
+  const { editMessageId = null } = opts;
+  const effective = resolveEffectiveVoiceMode(config, route);
+  const routeOverride = route?.voiceMode && route.voiceMode !== "inherit" ? route.voiceMode : null;
+  const globalMode = resolveEffectiveVoiceMode(config, null);
+
+  const check = (val) => ((routeOverride || effective) === val ? "✓ " : "");
+
+  const rows = [
+    [
+      { text: `${check("auto")}🎤 Auto (Voice → Voice)`, callback_data: "vc:auto" },
+      { text: `${check("off")}🔇 Off — Text Only`, callback_data: "vc:off" },
+    ],
+    [
+      { text: `${check("always")}🔊 Always Speak`, callback_data: "vc:always" },
+      { text: `${check("only")}🗣 Voice Bubble Only`, callback_data: "vc:only" },
+    ],
+    [
+      ...(routeOverride
+        ? [{ text: `↩️ Global (${VOICE_MODE_LABELS[globalMode]})`, callback_data: "vc:inherit" }]
+        : []),
+      { text: "⬅️ Back to Menu", callback_data: "act:menu" },
+    ],
+  ];
+
+  const text = [
+    `<b>🎙 Voice &amp; Audio Replies</b>`,
+    ``,
+    `• <b>Chat:</b> ${escapeHtml(route?.label || chatId)}`,
+    `• <b>Active Mode:</b> <b>${escapeHtml(VOICE_MODE_LABELS[effective] || effective)}</b>${routeOverride ? " <i>(chat override)</i>" : " <i>(global default)</i>"}`,
+    `• <b>Incoming Voice:</b> ${config.events.acceptIncomingVoice !== false ? "🟢 Enabled (.ogg Opus)" : "🔇 Disabled"}`,
+    ``,
+    `<b>Modes:</b>`,
+    `• <b>Auto:</b> replies with voice only when you send a voice message`,
+    `• <b>Off (Text Only):</b> never sends synthesized voice replies`,
+    `• <b>Always:</b> speaks every assistant reply alongside text`,
+    `• <b>Voice Only:</b> sends a playable voice bubble with a compact caption`,
+  ].join("\n");
+
+  await deliverMenuScreen(config.botToken, {
+    chatId,
+    threadId,
+    editMessageId,
+    text,
+    replyMarkup: buildInlineKeyboard(rows),
+  });
+}
+
+async function sendStatusMessage(dataDir, config, chatId, threadId, route, opts = {}) {
+  const { editMessageId = null } = opts;
   const state = loadState(dataDir);
   const botTag = config.botInfo?.username ? `@${config.botInfo.username}` : "configured";
   const bound = route?.conversationId
@@ -303,34 +457,38 @@ async function sendStatusMessage(dataDir, config, chatId, threadId, route) {
         state.sessions?.[route.conversationId]?.title || "bound"
       )})`
     : "<i>auto (new on next message)</i>";
+  const voiceMode = resolveEffectiveVoiceMode(config, route);
+  const voiceShort =
+    voiceMode === "off" ? "🔇 Off" : voiceMode === "always" ? "🔊 Always" : voiceMode === "only" ? "🗣 Only" : "🎤 Auto";
 
   const text = [
-    `<b>🔗 Bridge for Telegram v2.1</b>`,
+    `<b>🔗 Bridge for Telegram v2.3</b>`,
     ``,
     `• <b>Bot:</b> ${escapeHtml(botTag)}`,
-    `• <b>Route:</b> ${escapeHtml(route?.label || chatId)} (${route?.autoReply ? "🟢 active" : "⏸ paused"})`,
+    `• <b>Route:</b> ${escapeHtml(route?.label || chatId)} (${route?.autoReply ? "🟢 active" : "⏸ muted"})`,
     `• <b>Conversation:</b> ${bound}`,
     `• <b>Model:</b> <code>${escapeHtml(route?.model || config.defaultModel || "inherit")}</code>`,
-    `• <b>Total Routes:</b> ${config.routes.length}`,
-    `• <b>Events:</b> Auto-reply ${config.events.autoReplyOnStop ? "✅" : "⬜"} · Progress ${config.events.liveProgress ? "✅" : "⬜"} · Errors ${config.events.errorAlerts ? "✅" : "⬜"}`,
-    `• <b>Local 0-token cmds:</b> ${state.stats.localCommandsHandled} · <b>Hook replies:</b> ${state.stats.hookDeliveries}`,
-    `• <b>Est. tokens saved:</b> ~${state.stats.estimatedTokensSaved.toLocaleString()}`,
+    `• <b>Voice Replies:</b> ${escapeHtml(VOICE_MODE_LABELS[voiceMode] || voiceMode)}`,
+    `• <b>Events:</b> Auto-reply ${config.events.autoReplyOnStop ? "✅" : "⬜"} · Progress ${config.events.liveProgress ? "✅" : "⬜"} · Smart UI ${config.events.smartActionButtons !== false ? "✅" : "⬜"}`,
+    `• <b>0-token cmds:</b> ${state.stats.localCommandsHandled} · <b>Saved:</b> ~${state.stats.estimatedTokensSaved.toLocaleString()} tok`,
   ].join("\n");
 
   const kb = buildInlineKeyboard([
     [
-      { text: "📋 Join / Switch", callback_data: "act:chats" },
-      route?.conversationId
-        ? { text: "🚪 Leave Chat", callback_data: "act:leave" }
-        : { text: "➕ New Session", callback_data: "act:new" },
+      { text: "📋 Chats", callback_data: "act:chats" },
+      { text: "🧠 Model", callback_data: "act:models" },
     ],
     [
-      { text: route?.autoReply ? "🔇 Mute" : "🔊 Unmute", callback_data: route?.autoReply ? "act:pause" : "act:resume" },
-      ...(route?.conversationId ? [{ text: "➕ New Session", callback_data: "act:new" }] : []),
+      { text: `🎙 Voice: ${voiceShort}`, callback_data: "act:voice" },
+      { text: route?.autoReply ? "🔇 Mute Chat" : "🔊 Unmute Chat", callback_data: route?.autoReply ? "act:pause" : "act:resume" },
+    ],
+    [
+      { text: "➕ New Session", callback_data: "act:new" },
+      ...(route?.conversationId ? [{ text: "🚪 Leave Chat", callback_data: "act:leave" }] : []),
     ],
   ]);
 
-  await sendMessage(config.botToken, { chatId, threadId, text, replyMarkup: kb });
+  await deliverMenuScreen(config.botToken, { chatId, threadId, editMessageId, text, replyMarkup: kb });
 }
 
 async function handleLocalCommand(dataDir, config, msg, route, parsed) {
@@ -356,28 +514,79 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       text: [
         "<b>🔗 Bridge for Telegram Commands</b> <i>(0 LLM tokens)</i>",
         "",
-        "• <code>/chats</code> or <code>/join</code> — pick &amp; join an Antigravity conversation",
-        "• <code>/leave</code> — detach &amp; unsubscribe from the current conversation",
+        "• <code>/menu</code> or <code>/status</code> — interactive control panel (Chats, Model, Voice, Mute)",
+        "• <code>/chats</code> or <code>/join</code> — browse all conversations with ◀ Prev / Next ▶",
+        "• <code>/voice [auto|off|always|only]</code> — configure or mute voice replies",
+        "• <code>/model [id]</code> — browse &amp; pick Antigravity models",
         "• <code>/new [title]</code> — start a fresh conversation",
-        "• <code>/model [id]</code> — pick Antigravity model (Neon, Carbon, Helium, Hydrogen, Orchestrator)",
+        "• <code>/leave</code> — detach &amp; unsubscribe from current conversation",
         "• <code>/bind [label]</code> — register this chat or topic as a route",
         "• <code>/mute</code> / <code>/unmute</code> — temporarily mute auto-replies",
-        "• <code>/status</code> — show active route, hooks &amp; token savings",
         "• <b>Tip:</b> Reply to any bot message to route directly to that conversation!",
       ].join("\n"),
       replyMarkup: buildInlineKeyboard([
         [
+          { text: "🎛 Open Control Menu", callback_data: "act:menu" },
           { text: "📋 Chats", callback_data: "act:chats" },
-          { text: "📊 Status", callback_data: "act:status" },
+        ],
+        [
+          { text: "🎙 Voice Settings", callback_data: "act:voice" },
+          { text: "🧠 Models", callback_data: "act:models" },
         ],
       ]),
     });
     return true;
   }
 
-  if (cmd === "status") {
+  if (cmd === "status" || cmd === "menu") {
     recordLocalCommandStat(dataDir);
     await sendStatusMessage(dataDir, config, chatId, threadId, route);
+    return true;
+  }
+
+  if (cmd === "voice") {
+    recordLocalCommandStat(dataDir);
+    const norm = arg.toLowerCase().trim();
+    const aliases = {
+      off: "off",
+      mute: "off",
+      none: "off",
+      text: "off",
+      auto: "auto",
+      on: "auto",
+      always: "always",
+      all: "always",
+      only: "only",
+      voice_only: "only",
+      inherit: "inherit",
+      default: "inherit",
+    };
+    if (norm && aliases[norm]) {
+      const nextMode = aliases[norm];
+      let updatedRoute = route;
+      updateConfig(dataDir, (cfg) => {
+        const target = cfg.routes.find((r) => r.id === route.id);
+        if (target) {
+          target.voiceMode = nextMode;
+          updatedRoute = target;
+        }
+        return cfg;
+      });
+      const eff = resolveEffectiveVoiceMode(loadConfig(dataDir), updatedRoute);
+      await sendMessage(config.botToken, {
+        chatId,
+        threadId,
+        text: `🎙 Voice replies for <b>${escapeHtml(route.label)}</b> set to <b>${escapeHtml(VOICE_MODE_LABELS[eff] || eff)}</b>.`,
+        replyMarkup: buildInlineKeyboard([
+          [
+            { text: "🎙 Voice Options", callback_data: "act:voice" },
+            { text: "⬅️ Control Menu", callback_data: "act:menu" },
+          ],
+        ]),
+      });
+      return true;
+    }
+    await sendVoiceSettingsPicker(dataDir, config, chatId, threadId, route);
     return true;
   }
 
@@ -478,47 +687,7 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       }
     }
 
-    // Curate top quick-pick buttons (Auto, Orchestrators, flagship High/XHigh variants) so keyboard stays compact
-    const preferred = [
-      "inherit",
-      "gemini-pro-orchestrator-neon",
-      "gemini-pro-orchestrator",
-      "gemini-4-neon-high",
-      "gemini-4-neon-xhigh",
-      "gemini-4-carbon-high",
-      "gemini-helium-high",
-      "gemini-4-hydrogen-high",
-    ];
-    const picks = [];
-    for (const id of preferred) {
-      const found = catalog.find((m) => m.value === id);
-      if (found) picks.push(found);
-    }
-    for (const m of catalog) {
-      if (picks.length >= 10) break;
-      if (!picks.some((p) => p.value === m.value)) picks.push(m);
-    }
-
-    const rows = [];
-    for (let i = 0; i < picks.length; i += 2) {
-      rows.push(
-        picks.slice(i, i + 2).map((t) => ({
-          text: `${(route.model || "inherit") === t.value ? "✓ " : ""}${t.label}`,
-          callback_data: `md:${t.value}`,
-        }))
-      );
-    }
-
-    const current = catalog.find((t) => t.value === (route.model || "inherit"));
-    await sendMessage(config.botToken, {
-      chatId,
-      threadId,
-      text:
-        `🧠 Current model for <b>${escapeHtml(route.label)}</b>: <b>${escapeHtml(
-          current?.label || route.model || "Auto (App Default)"
-        )}</b>\n` + `Pick a model (or send <code>/model &lt;model-id&gt;</code>):`,
-      replyMarkup: buildInlineKeyboard(rows),
-    });
+    await sendModelsPicker(dataDir, config, chatId, threadId, route, { page: 0 });
     return true;
   }
 
@@ -590,17 +759,64 @@ async function handleCallbackQuery(dataDir, config, cbq) {
   const route = msg.chat ? ensureRoute(dataDir, msg) : findRouteForTelegram(config, chatId, threadId);
   const data = String(cbq.data || "");
 
-  if (data === "act:chats") {
-    recordLocalCommandStat(dataDir);
-    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Loading chats..." });
-    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route);
+  const editMessageId = msg.message_id || null;
+
+  if (data === "act:noop") {
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
     return { handled: true };
   }
 
-  if (data === "act:status") {
+  if (data === "act:chats" || data.startsWith("chpg:")) {
+    recordLocalCommandStat(dataDir);
+    const page = data.startsWith("chpg:") ? Number(data.slice(5)) || 0 : 0;
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
+    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, { page, editMessageId });
+    return { handled: true };
+  }
+
+  if (data === "act:models" || data.startsWith("mdpg:")) {
+    recordLocalCommandStat(dataDir);
+    const page = data.startsWith("mdpg:") ? Number(data.slice(5)) || 0 : 0;
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
+    await sendModelsPicker(dataDir, loadConfig(dataDir), chatId, threadId, route, { page, editMessageId });
+    return { handled: true };
+  }
+
+  if (data === "act:voice") {
     recordLocalCommandStat(dataDir);
     await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
-    await sendStatusMessage(dataDir, loadConfig(dataDir), chatId, threadId, route);
+    await sendVoiceSettingsPicker(dataDir, loadConfig(dataDir), chatId, threadId, route, { editMessageId });
+    return { handled: true };
+  }
+
+  if (data.startsWith("vc:")) {
+    recordLocalCommandStat(dataDir);
+    const nextMode = data.slice(3);
+    let updatedRoute = route;
+    if (route && ["auto", "off", "always", "only", "inherit"].includes(nextMode)) {
+      updateConfig(dataDir, (cfg) => {
+        const r = cfg.routes.find((item) => item.id === route.id);
+        if (r) {
+          r.voiceMode = nextMode;
+          updatedRoute = r;
+        }
+        return cfg;
+      });
+    }
+    const freshCfg = loadConfig(dataDir);
+    const eff = resolveEffectiveVoiceMode(freshCfg, updatedRoute);
+    await answerCallbackQuery(config.botToken, {
+      callbackQueryId: cbq.id,
+      text: `Voice: ${VOICE_MODE_LABELS[eff] || eff}`,
+    });
+    await sendVoiceSettingsPicker(dataDir, freshCfg, chatId, threadId, updatedRoute, { editMessageId });
+    return { handled: true };
+  }
+
+  if (data === "act:status" || data === "act:menu") {
+    recordLocalCommandStat(dataDir);
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
+    await sendStatusMessage(dataDir, loadConfig(dataDir), chatId, threadId, route, { editMessageId });
     return { handled: true };
   }
 
@@ -661,31 +877,40 @@ async function handleCallbackQuery(dataDir, config, cbq) {
   if (data === "act:pause" || data === "act:resume") {
     recordLocalCommandStat(dataDir);
     const active = data === "act:resume";
+    let updatedRoute = route;
     if (route) {
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
-        if (r) r.autoReply = active;
+        if (r) {
+          r.autoReply = active;
+          updatedRoute = r;
+        }
         return cfg;
       });
     }
     await answerCallbackQuery(config.botToken, {
       callbackQueryId: cbq.id,
-      text: active ? "Auto-replies resumed" : "Auto-replies paused",
+      text: active ? "Auto-replies resumed" : "Auto-replies muted",
     });
+    if (editMessageId) {
+      await sendStatusMessage(dataDir, loadConfig(dataDir), chatId, threadId, updatedRoute, { editMessageId });
+    }
     return { handled: true };
   }
 
   if (data.startsWith("sw:")) {
     recordLocalCommandStat(dataDir);
     const targetPrefix = data.slice(3);
-    const sessions = await getMergedSessions(dataDir);
+    const sessions = await getMergedSessions(dataDir, 60);
     const match = sessions.find((s) => s.id.startsWith(targetPrefix));
     if (match && route) {
+      let updatedRoute = route;
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
         if (r) {
           r.conversationId = match.id;
           r.autoReply = true;
+          updatedRoute = r;
         }
         return cfg;
       });
@@ -693,10 +918,17 @@ async function handleCallbackQuery(dataDir, config, cbq) {
         callbackQueryId: cbq.id,
         text: `Switched to ${match.title.slice(0, 32)}`,
       });
-      await sendMessage(config.botToken, {
+      await deliverMenuScreen(config.botToken, {
         chatId,
         threadId,
+        editMessageId,
         text: `👉 Active conversation: <b>${escapeHtml(match.title)}</b> (<code>${match.id.slice(0, 8)}</code>)`,
+        replyMarkup: buildInlineKeyboard([
+          [
+            { text: "📋 All Chats", callback_data: "act:chats" },
+            { text: "⬅️ Control Menu", callback_data: "act:menu" },
+          ],
+        ]),
       });
     } else {
       await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Conversation not found" });
@@ -707,18 +939,29 @@ async function handleCallbackQuery(dataDir, config, cbq) {
   if (data.startsWith("md:")) {
     recordLocalCommandStat(dataDir);
     const model = data.slice(3);
+    let updatedRoute = route;
     if (route) {
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
-        if (r) r.model = model;
+        if (r) {
+          r.model = model;
+          updatedRoute = r;
+        }
         return cfg;
       });
     }
     await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: `Model: ${model}` });
-    await sendMessage(config.botToken, {
+    await deliverMenuScreen(config.botToken, {
       chatId,
       threadId,
-      text: `🧠 Model set to <code>${escapeHtml(model)}</code>.`,
+      editMessageId,
+      text: `🧠 Model for <b>${escapeHtml(updatedRoute?.label || chatId)}</b> set to <code>${escapeHtml(model)}</code>.`,
+      replyMarkup: buildInlineKeyboard([
+        [
+          { text: "🧠 Change Model", callback_data: "act:models" },
+          { text: "⬅️ Control Menu", callback_data: "act:menu" },
+        ],
+      ]),
     });
     return { handled: true };
   }
@@ -1214,7 +1457,20 @@ export async function processTelegramUpdate(dataDir, update) {
     }
   }
 
-  // 5. Download any attachment (photo, document, voice, audio, video)
+  // 5. Optional guard when user disabled incoming voice/audio input
+  if ((msg.voice || msg.audio) && config.events.acceptIncomingVoice === false && !text) {
+    recordLocalCommandStat(dataDir);
+    await sendMessage(config.botToken, {
+      chatId: msg.chat.id,
+      threadId: msg.message_thread_id,
+      replyToMessageId: msg.message_id,
+      text: "🔇 Incoming voice messages are turned off in settings. Send text or re-enable voice input in <b>Bridge for Telegram → Events</b>.",
+      replyMarkup: buildInlineKeyboard([[{ text: "🎙 Voice Settings", callback_data: "act:voice" }]]),
+    });
+    return { handled: true, ignored: "incoming_voice_disabled" };
+  }
+
+  // 5b. Download any attachment (photo, document, voice, audio, video)
   const { uploadsDir: defaultUploads } = getDataPaths(dataDir);
   const uploadsDir = config.uploadsDir || defaultUploads;
   const attachment = await downloadAttachment(

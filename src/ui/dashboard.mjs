@@ -925,6 +925,24 @@ function renderRoutes() {
       )
     );
 
+    const voiceModeOpts = [
+      { value: "inherit", label: "Inherit Global Setting" },
+      { value: "auto", label: "🎤 Auto (Voice → Voice)" },
+      { value: "off", label: "🔇 Off — Text Only" },
+      { value: "always", label: "🔊 Always Speak" },
+      { value: "only", label: "🗣 Voice Bubble Only" },
+    ];
+    const voiceSel = el(
+      "select",
+      {
+        "aria-label": `Voice mode for ${r.label}`,
+        onChange: (e) => callAction("upsert_route", { ...r, voiceMode: e.target.value }),
+      },
+      ...voiceModeOpts.map((v) =>
+        el("option", { value: v.value, text: v.label, selected: (r.voiceMode || "inherit") === v.value })
+      )
+    );
+
     list.appendChild(
       el(
         "div",
@@ -977,7 +995,8 @@ function renderRoutes() {
           { class: "route-grid" },
           el("div", { class: "field" }, el("label", { text: "Route Mode" }), modeSel),
           el("div", { class: "field" }, el("label", { text: "Linked Conversation" }), convSel),
-          el("div", { class: "field" }, el("label", { text: "Model Tier" }), modelSel)
+          el("div", { class: "field" }, el("label", { text: "Model Tier" }), modelSel),
+          el("div", { class: "field" }, el("label", { text: "Voice Replies" }), voiceSel)
         ),
         el(
           "div",
@@ -1165,10 +1184,10 @@ function renderEventsConfig() {
         (v) => savePatch({ events: { paginatedReplies: v } })
       ),
       makeToggle(
-        "Auto-reply with synthesized voice on incoming voice messages",
-        "When you speak via a Telegram Voice Message, also delivers a playable Ogg Opus voice bubble (0 extra LLM tokens).",
-        ev.voiceReplyOnVoice !== false,
-        (v) => savePatch({ events: { voiceReplyOnVoice: v } })
+        "Accept incoming voice & audio messages",
+        "Downloads and normalizes Telegram voice notes (.ogg Opus) for native AI audio listening; turn off for text-only intake.",
+        ev.acceptIncomingVoice !== false,
+        (v) => savePatch({ events: { acceptIncomingVoice: v } })
       ),
       makeToggle(
         "Live tool progress indicator (PreToolUse hook)",
@@ -1248,6 +1267,20 @@ function renderEventsConfig() {
 
   // Voice & Speech Synthesis (Gemini 3.8 Flash TTS / Zero-Key Local OS Opus)
   const ttsCfg = cfg.tts || {};
+  const currentVoiceReplyMode =
+    ev.voiceReplyMode || (ev.voiceReplyOnVoice === false ? "off" : "auto");
+  const voiceReplyModeSel = el(
+    "select",
+    {
+      id: "voice-reply-mode",
+      onChange: (e) => savePatch({ events: { voiceReplyMode: e.target.value } }),
+    },
+    el("option", { value: "auto", text: "🎤 Auto — Speak back only when user sends voice", selected: currentVoiceReplyMode === "auto" }),
+    el("option", { value: "off", text: "🔇 Off — Text only (never reply with voice)", selected: currentVoiceReplyMode === "off" }),
+    el("option", { value: "always", text: "🔊 Always — Include voice bubble on every reply", selected: currentVoiceReplyMode === "always" }),
+    el("option", { value: "only", text: "🗣 Voice Only — Voice bubble + short caption (no long text)", selected: currentVoiceReplyMode === "only" })
+  );
+
   const ttsProvider = el(
     "select",
     {
@@ -1291,6 +1324,20 @@ function renderEventsConfig() {
       "div",
       { class: "card" },
       el("div", { class: "card-title", text: "Voice & Speech Synthesis (TTS)" }),
+      el(
+        "div",
+        { class: "row-end" },
+        el("div", { class: "field", style: "flex:1" }, el("label", { for: "voice-reply-mode", text: "Global Voice Reply Behavior (or use /voice per chat)" }), voiceReplyModeSel),
+        el("button", {
+          type: "button",
+          class: "btn",
+          text: "🔊 Test Voice",
+          onClick: async () => {
+            const res = await callAction("test_voice_tts");
+            showToast(res.ok ? `Voice bubble sent (${res.engine || "TTS"})!` : res.error || "Voice test failed", res.ok ? "ok" : "err");
+          },
+        })
+      ),
       el(
         "div",
         { class: "row-end" },

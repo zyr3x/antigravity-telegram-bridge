@@ -83,12 +83,13 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 | Command | Action |
 | --- | --- |
-| `/chats` · `/join` | Interactive picker to join or switch Antigravity conversations |
+| `/menu` · `/status` | Interactive in-place control panel (Chats, Model, Voice Mode, Mute, New/Leave) |
+| `/chats` · `/join` | Paginated conversation browser (`◀ Prev · Next ▶` + `⬅️ Back`) across up to 60 sessions |
+| `/voice [mode]` | Configure voice replies per chat (`auto` Voice→Voice, `off` Text-Only, `always`, `only` Voice Bubble) |
 | `/leave` | Unsubscribe &amp; detach from the current conversation |
 | `/new [title]` | Start a fresh Antigravity conversation |
-| `/model [id]` | Pick real Antigravity models (`Orchestrator`, `Gemini Neon`, `Carbon`, `Helium`, `Hydrogen`, `Claude 5.5` — auto-discovered via `agy models`) |
+| `/model [id]` | Paginated picker for real Antigravity models (`Orchestrator`, `Neon`, `Carbon`, `Helium`, `Hydrogen`, `Claude 5.5`) |
 | `/bind [label]` | Register the current group or Forum Topic as a managed route |
-| `/status` | Live bridge health, active route, hooks status, and estimated tokens saved |
 | `/mute` · `/unmute` | Temporarily mute or unmute auto-replies without leaving |
 | `/ping` | Instant latency check (`0 tokens`) |
 | `/help` | Command overview |

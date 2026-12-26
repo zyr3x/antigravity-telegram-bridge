@@ -13,6 +13,7 @@ import {
   isQuietHours,
   loadConfig,
   loadState,
+  resolveEffectiveVoiceMode,
   updateState,
 } from "./core/store.mjs";
 import {
@@ -93,11 +94,16 @@ async function handleSessionStart(dataDir, payload) {
   if (!route || !config.enabled) return {};
 
   // Only inject a tiny 1-line hint when this conversation IS explicitly bound to Telegram
+  const voiceMode = resolveEffectiveVoiceMode(config, route);
+  const voiceHint =
+    voiceMode === "off"
+      ? " Voice replies are OFF (text-only — do not call telegram_send with ttsText unless explicitly asked)."
+      : "";
   return {
     injectSteps: [
       {
         systemMessage: {
-          systemMessage: `[Telegram Bridge] Linked to "${route.label}". Your final reply auto-delivers to Telegram on turn end (no tool call needed).`,
+          systemMessage: `[Telegram Bridge] Linked to "${route.label}". Your final reply auto-delivers to Telegram on turn end (no tool call needed).${voiceHint}`,
         },
       },
     ],
@@ -286,9 +292,54 @@ async function handleStop(dataDir, payload) {
 
   const silent = isQuietHours(config) || (!isError && config.events.silentInfo && !route);
   const sentIds = [];
+  const voiceMode = resolveEffectiveVoiceMode(config, route);
+  const shouldSpeak =
+    !isError &&
+    Boolean(rawMarkdown) &&
+    !session.voiceSentInTurn &&
+    (voiceMode === "always" ||
+      voiceMode === "only" ||
+      (voiceMode === "auto" && Boolean(session.lastInputWasVoice)));
+
+  // In "only" (Voice Bubble Only) mode, deliver a single playable voice bubble with a compact caption instead of long text
+  if (shouldSpeak && voiceMode === "only") {
+    const spoken = stripMarkdownForSpeech(rawMarkdown, 700);
+    if (spoken.length >= 4) {
+      await sendChatAction(config.botToken, {
+        chatId: target.chatId,
+        threadId: target.threadId,
+        action: "record_voice",
+      }).catch(() => {});
+      const synth = await synthesizeSpeech({ text: spoken, config }).catch(() => ({ ok: false }));
+      if (synth?.ok && synth.path) {
+        try {
+          if (session.progressMessageId && session.progressChatId === target.chatId) {
+            await deleteMessage(config.botToken, {
+              chatId: target.chatId,
+              messageId: session.progressMessageId,
+            }).catch(() => {});
+          }
+          const shortCaption = `🎙 ${escapeHtml(spoken.slice(0, 220))}${spoken.length > 220 ? "…" : ""}`;
+          const vRes = await sendMedia(config.botToken, synth.sendKind || "voice", {
+            chatId: target.chatId,
+            filePath: synth.path,
+            caption: shortCaption,
+            threadId: target.threadId,
+            disableNotification: silent,
+          });
+          if (vRes.ok && vRes.result?.message_id) {
+            sentIds.push(vRes.result.message_id);
+            chunks = [];
+          }
+        } finally {
+          fs.rmSync(synth.path, { force: true });
+        }
+      }
+    }
+  }
 
   // Replace progress message cleanly when single chunk/card fits, otherwise delete progress & send chunks
-  if (session.progressMessageId && session.progressChatId === target.chatId) {
+  if (chunks.length > 0 && session.progressMessageId && session.progressChatId === target.chatId) {
     if (chunks.length === 1) {
       const edited = await editMessageText(config.botToken, {
         chatId: target.chatId,
@@ -323,14 +374,8 @@ async function handleStop(dataDir, payload) {
     }
   }
 
-  // Zero-token automatic voice reply when the user spoke via a Telegram voice/audio message
-  if (
-    !isError &&
-    rawMarkdown &&
-    session.lastInputWasVoice &&
-    !session.voiceSentInTurn &&
-    config.events.voiceReplyOnVoice !== false
-  ) {
+  // Zero-token automatic voice reply alongside text ("auto" on voice input, or "always")
+  if (shouldSpeak && voiceMode !== "only") {
     const spoken = stripMarkdownForSpeech(rawMarkdown, 650);
     if (spoken.length >= 4) {
       await sendChatAction(config.botToken, {

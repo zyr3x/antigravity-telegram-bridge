@@ -29,6 +29,8 @@ export function createDefaultConfig() {
       smartActionButtons: true,
       paginatedReplies: true,
       voiceReplyOnVoice: true,
+      voiceReplyMode: "auto", // "auto" | "always" | "only" | "off"
+      acceptIncomingVoice: true,
       notifyAllCompletions: false,
       notifyAllErrors: false,
       silentInfo: true,
@@ -298,6 +300,21 @@ export function sanitizeConfigForUi(config) {
 
 export function isConfigured(config) {
   return Boolean(config?.botToken && config.admins?.length > 0);
+}
+
+/**
+ * Resolves effective voice reply behavior ("off" | "auto" | "always" | "only") for a route.
+ */
+export function resolveEffectiveVoiceMode(config, route = null) {
+  const valid = new Set(["off", "auto", "always", "only"]);
+  if (route?.voiceMode && valid.has(route.voiceMode)) {
+    return route.voiceMode;
+  }
+  if (config?.events?.voiceReplyOnVoice === false && (!config?.events?.voiceReplyMode || config.events.voiceReplyMode === "auto")) {
+    return "off";
+  }
+  const globalMode = config?.events?.voiceReplyMode;
+  return valid.has(globalMode) ? globalMode : "auto";
 }
 
 export function isAdminUser(config, userId) {

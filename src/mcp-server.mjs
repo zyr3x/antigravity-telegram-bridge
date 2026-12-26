@@ -69,6 +69,7 @@ const CARD_URI = "ui://telegram-bridge/status-card.html";
 
 const dataDir = resolveDataDir(process.argv.slice(2), { recordPointer: true });
 let modelRefreshInFlight = false;
+let commandsSyncedOnce = false;
 
 function triggerBackgroundModelDiscovery(force = false) {
   if (modelRefreshInFlight) return;
@@ -142,6 +143,10 @@ function loadHtml(envOverrideKey, fallbackHtml) {
 async function buildSnapshot() {
   triggerBackgroundModelDiscovery(false);
   const config = loadConfig(dataDir);
+  if (config.botToken && config.admins?.length > 0 && !commandsSyncedOnce) {
+    commandsSyncedOnce = true;
+    setMyCommands(config.botToken, BOT_COMMANDS).catch(() => {});
+  }
   const state = loadState(dataDir);
   const lock = readPollerLock(dataDir);
   const events = readEvents(dataDir, 60);
@@ -185,7 +190,7 @@ async function buildSnapshot() {
       : null;
 
   return {
-    version: "2.2.0",
+    version: "2.3.0",
     configured: isConfigured(config),
     availableModels:
       state.availableModels && state.availableModels.length > 1
@@ -231,6 +236,10 @@ async function buildSnapshot() {
  */
 async function pollUpdatesOnceIfUnowned(timeoutSec = 1) {
   const config = loadConfig(dataDir);
+  if (config.botToken && config.admins?.length > 0 && !commandsSyncedOnce) {
+    commandsSyncedOnce = true;
+    setMyCommands(config.botToken, BOT_COMMANDS).catch(() => {});
+  }
   if (!config.botToken) return { polled: false, reason: "no_token" };
 
   const existingLock = readPollerLock(dataDir);
@@ -313,7 +322,7 @@ function resolveTargetRoute(config, { routeId, chatId, threadId }) {
 
 const server = new McpServer({
   name: "telegram-bridge",
-  version: "2.2.0",
+  version: "2.3.0",
 });
 
 // ---------------------------------------------------------------------------
@@ -478,6 +487,10 @@ registerAppTool(
   },
   async (args) => {
     const config = loadConfig(dataDir);
+  if (config.botToken && config.admins?.length > 0 && !commandsSyncedOnce) {
+    commandsSyncedOnce = true;
+    setMyCommands(config.botToken, BOT_COMMANDS).catch(() => {});
+  }
     if (!isConfigured(config)) {
       return {
         isError: true,
@@ -709,6 +722,10 @@ registerAppTool(
   },
   async (args) => {
     const config = loadConfig(dataDir);
+  if (config.botToken && config.admins?.length > 0 && !commandsSyncedOnce) {
+    commandsSyncedOnce = true;
+    setMyCommands(config.botToken, BOT_COMMANDS).catch(() => {});
+  }
     if (!isConfigured(config)) {
       return {
         isError: true,
@@ -843,6 +860,10 @@ server.registerTool(
   },
   async (args) => {
     const config = loadConfig(dataDir);
+  if (config.botToken && config.admins?.length > 0 && !commandsSyncedOnce) {
+    commandsSyncedOnce = true;
+    setMyCommands(config.botToken, BOT_COMMANDS).catch(() => {});
+  }
     if (args.action === "list") {
       const lines = config.routes.map(
         (r) =>
@@ -967,6 +988,10 @@ registerAppTool(
   },
   async (args) => {
     const config = loadConfig(dataDir);
+  if (config.botToken && config.admins?.length > 0 && !commandsSyncedOnce) {
+    commandsSyncedOnce = true;
+    setMyCommands(config.botToken, BOT_COMMANDS).catch(() => {});
+  }
     if (!isConfigured(config)) {
       return {
         isError: true,
@@ -1141,6 +1166,7 @@ registerAppTool(
         "add_admin_manual",
         "remove_admin",
         "send_test_ping",
+        "test_voice_tts",
         "toggle_bridge",
         "save_events_config",
         "upsert_route",
@@ -1388,6 +1414,61 @@ registerAppTool(
         };
       }
 
+      if (action === "test_voice_tts") {
+        const cfg = loadConfig(dataDir);
+        const target = resolveTargetRoute(cfg, { routeId: payload.routeId });
+        if (!cfg.botToken || !target) {
+          return {
+            content: [{ type: "text", text: "Not configured" }],
+            structuredContent: { ok: false, error: "Pair at least one Telegram chat first." },
+          };
+        }
+        await sendChatAction(cfg.botToken, {
+          chatId: target.chatId,
+          threadId: target.threadId,
+          action: "record_voice",
+        }).catch(() => {});
+        const synth = await synthesizeSpeech({
+          text: "Проверка голосового синтеза Bridge for Telegram. Звук работает отлично.",
+          config: cfg,
+        });
+        if (!synth.ok || !synth.path) {
+          return {
+            content: [{ type: "text", text: synth.error || "TTS failed" }],
+            structuredContent: { ok: false, error: synth.error || "TTS synthesis failed" },
+          };
+        }
+        let res;
+        try {
+          res = await sendMedia(cfg.botToken, synth.sendKind || "voice", {
+            chatId: target.chatId,
+            filePath: synth.path,
+            caption: `🎙 <b>Voice Test</b> · <code>${escapeHtml(synth.engine || "tts")}</code>`,
+            threadId: target.threadId,
+          });
+        } finally {
+          fs.rmSync(synth.path, { force: true });
+        }
+        if (!res?.ok) {
+          return {
+            content: [{ type: "text", text: res?.error || "Voice send failed" }],
+            structuredContent: { ok: false, error: res?.error || "Voice send failed" },
+          };
+        }
+        appendEvent(dataDir, {
+          kind: "test_voice_tts",
+          direction: "out",
+          chatId: target.chatId,
+          threadId: target.threadId,
+          summary: `Voice test (${synth.engine}) sent to ${target.label}`,
+          tokens: 0,
+        });
+        return {
+          content: [{ type: "text", text: "Voice test sent" }],
+          structuredContent: { ok: true, engine: synth.engine, snapshot: await buildSnapshot() },
+        };
+      }
+
       if (action === "toggle_bridge") {
         updateConfig(dataDir, (c) => {
           if (typeof payload.enabled === "boolean") c.enabled = payload.enabled;
@@ -1405,6 +1486,11 @@ registerAppTool(
           if (typeof payload.defaultModel === "string") c.defaultModel = payload.defaultModel;
           if (typeof payload.uploadsDir === "string") c.uploadsDir = payload.uploadsDir.trim();
           const ev = payload.events && typeof payload.events === "object" ? payload.events : {};
+          if (ev.voiceReplyMode && ["auto", "always", "only", "off"].includes(ev.voiceReplyMode)) {
+            ev.voiceReplyOnVoice = ev.voiceReplyMode !== "off";
+          } else if (typeof ev.voiceReplyOnVoice === "boolean" && !ev.voiceReplyMode) {
+            ev.voiceReplyMode = ev.voiceReplyOnVoice ? "auto" : "off";
+          }
           c.events = {
             ...c.events,
             ...ev,
@@ -1488,6 +1574,9 @@ registerAppTool(
                 ? String(payload.workspacePath || "")
                 : existing?.workspacePath || "",
             model: payload.model || existing?.model || c.defaultModel || "inherit",
+            voiceMode: ["inherit", "auto", "always", "only", "off"].includes(payload.voiceMode)
+              ? payload.voiceMode
+              : existing?.voiceMode || "inherit",
             autoReply:
               typeof payload.autoReply === "boolean"
                 ? payload.autoReply
