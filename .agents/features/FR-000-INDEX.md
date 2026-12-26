@@ -1,0 +1,17 @@
+---
+title: Feature Requests Index
+updated: 2026-12-26
+tags:
+  - features
+  - index
+---
+
+# Feature Requests Index (`.agents/features/`)
+
+Keep all feature specs **flat** directly inside `.agents/features/` as `FR-XXX-<kebab-slug>.md` (never create status subfolders — lifecycle lives in YAML frontmatter `status: pending | approved | done` and `tags: [...]`).
+
+Use `.agents/features/FR-TEMPLATE.md` when drafting a new blueprint and update this table in the same change.
+
+| ID | Title | Status | Tags | Target Release | File |
+| --- | --- | --- | --- | --- | --- |
+| — | *(No active FRs yet — copy `FR-TEMPLATE.md` to create `FR-001-<slug>.md`)* | — | — | — | `.agents/features/FR-TEMPLATE.md` |
