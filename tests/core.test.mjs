@@ -369,6 +369,42 @@ test("router: 1-tap pairing, unauthorized block, 0-token local /ping, capture_on
     assert.equal(cap.captured, true);
     assert.equal(loadState(dir).inbox.length, 1);
     assert.equal(loadState(dir).inbox[0].text, "Client wants dark mode on checkout");
+
+    // 5. Shared group chat with mentionOnly ignores non-mention chatter and strips @bot_username on mention
+    updateConfig(dir, (c) => {
+      c.routes.push({
+        id: "rt_grp",
+        label: "Team Group",
+        chatId: "-100777",
+        threadId: null,
+        chatType: "supergroup",
+        mode: "capture_only",
+        mentionOnly: true,
+      });
+      return c;
+    });
+    const grpIgnored = await processTelegramUpdate(dir, {
+      update_id: 14,
+      message: {
+        message_id: 30,
+        chat: { id: -100777, type: "supergroup", title: "Team Group" },
+        from: { id: 555, first_name: "Alex", username: "alex" },
+        text: "Hey team, lunch at 1pm?",
+      },
+    });
+    assert.equal(grpIgnored.ignored, "group_mention_required");
+
+    const grpMention = await processTelegramUpdate(dir, {
+      update_id: 15,
+      message: {
+        message_id: 31,
+        chat: { id: -100777, type: "supergroup", title: "Team Group" },
+        from: { id: 555, first_name: "Alex", username: "alex" },
+        text: "@test_bridge_bot triage the auth timeout",
+      },
+    });
+    assert.equal(grpMention.captured, true);
+    assert.equal(loadState(dir).inbox[0].text, "triage the auth timeout");
   } finally {
     globalThis.fetch = origFetch;
     fs.rmSync(dir, { recursive: true, force: true });

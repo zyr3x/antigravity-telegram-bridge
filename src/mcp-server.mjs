@@ -1163,6 +1163,10 @@ registerAppTool(
               typeof payload.liveProgress === "boolean"
                 ? payload.liveProgress
                 : existing?.liveProgress ?? true,
+            mentionOnly:
+              typeof payload.mentionOnly === "boolean"
+                ? payload.mentionOnly
+                : existing?.mentionOnly ?? false,
             createdAt: existing?.createdAt || new Date().toISOString(),
             lastActivityAt: new Date().toISOString(),
           };

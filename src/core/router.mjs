@@ -97,6 +97,7 @@ function ensureRoute(dataDir, msg) {
       model: cfg.defaultModel || "inherit",
       autoReply: true,
       liveProgress: cfg.events.liveProgress !== false,
+      mentionOnly: false,
       createdAt: new Date().toISOString(),
       lastActivityAt: new Date().toISOString(),
     };
@@ -442,31 +443,43 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
 
   if (cmd === "model") {
     recordLocalCommandStat(dataDir);
-    const valid = ["inherit", "flash_lite", "flash", "pro"];
+    const tiers = [
+      { id: "inherit", label: "Auto (Default)" },
+      { id: "flash_lite", label: "Fastest (Lite)" },
+      { id: "flash", label: "Balanced (Flash)" },
+      { id: "pro", label: "Deep (Pro)" },
+    ];
+    const valid = tiers.map((t) => t.id);
     if (arg && valid.includes(arg)) {
       updateConfig(dataDir, (cfg) => {
         const target = cfg.routes.find((r) => r.id === route.id);
         if (target) target.model = arg;
         return cfg;
       });
+      const picked = tiers.find((t) => t.id === arg);
       await sendMessage(config.botToken, {
         chatId,
         threadId,
-        text: `🧠 Model for <b>${escapeHtml(route.label)}</b> set to <code>${escapeHtml(arg)}</code>.`,
+        text: `🧠 Model for <b>${escapeHtml(route.label)}</b> set to <b>${escapeHtml(picked?.label || arg)}</b>.`,
       });
       return true;
     }
 
     const kb = buildInlineKeyboard([
-      valid.map((m) => ({
-        text: `${route.model === m ? "✓ " : ""}${m}`,
-        callback_data: `md:${m}`,
+      tiers.slice(0, 2).map((t) => ({
+        text: `${(route.model || "inherit") === t.id ? "✓ " : ""}${t.label}`,
+        callback_data: `md:${t.id}`,
+      })),
+      tiers.slice(2).map((t) => ({
+        text: `${(route.model || "inherit") === t.id ? "✓ " : ""}${t.label}`,
+        callback_data: `md:${t.id}`,
       })),
     ]);
+    const current = tiers.find((t) => t.id === (route.model || "inherit"));
     await sendMessage(config.botToken, {
       chatId,
       threadId,
-      text: `🧠 Current model for <b>${escapeHtml(route.label)}</b>: <code>${escapeHtml(route.model || "inherit")}</code>.\nPick a tier:`,
+      text: `🧠 Current model for <b>${escapeHtml(route.label)}</b>: <b>${escapeHtml(current?.label || "Auto (Default)")}</b>.\nPick a tier:`,
       replyMarkup: kb,
     });
     return true;
@@ -896,7 +909,7 @@ export async function processTelegramUpdate(dataDir, update) {
   const msg = update.message;
   if (!msg) return { handled: false };
 
-  const text = (msg.text || msg.caption || "").trim();
+  let text = (msg.text || msg.caption || "").trim();
   const parsedCmd = extractCommand(text);
 
   // 1. Check 1-tap Deep-Link Pairing (/start pair_CODE or /pair CODE) BEFORE admin gate
@@ -931,6 +944,24 @@ export async function processTelegramUpdate(dataDir, update) {
 
   if (route.mode === "notifications_only") {
     return { handled: true, ignored: "notifications_only" };
+  }
+
+  // In shared group chats: optionally require @bot_username mention or reply to bot
+  const isGroup = msg.chat?.type === "group" || msg.chat?.type === "supergroup";
+  const botUsername = config.botInfo?.username || "";
+  const botId = config.botInfo?.id;
+  if (isGroup && botUsername) {
+    const mentionRe = new RegExp(`@${botUsername.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
+    const isMentioned = mentionRe.test(text);
+    const isReplyToBot = Boolean(botId && msg.reply_to_message?.from?.id === botId);
+    if (route.mentionOnly && !isMentioned && !isReplyToBot) {
+      return { handled: false, ignored: "group_mention_required" };
+    }
+    if (isMentioned) {
+      // Clean leading @bot_username from prompt text
+      const cleaned = text.replace(mentionRe, "").trim();
+      if (cleaned) text = cleaned;
+    }
   }
 
   // 5. Download any attachment (photo, document, voice, audio, video)

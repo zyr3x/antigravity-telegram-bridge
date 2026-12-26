@@ -7,7 +7,14 @@ import { z } from "zod";
 
 const ToggleAuxPaneResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
-const app = new App({ name: "Telegram Bridge", version: "2.0.0" }, {});
+const MODEL_OPTIONS = [
+  { value: "inherit", label: "Auto (App Default)" },
+  { value: "flash_lite", label: "Fastest — Flash Lite" },
+  { value: "flash", label: "Balanced — Flash" },
+  { value: "pro", label: "Deep Reasoning — Pro" },
+];
+
+const app = new App({ name: "Bridge for Telegram", version: "2.0.0" }, {});
 
 let snapshot = null;
 let lastSnapshotSig = "";
@@ -692,12 +699,9 @@ function renderInbox() {
   container.appendChild(
     el(
       "div",
-      { class: "card" },
+      { class: "row-between" },
       el("div", { class: "card-title", text: "Capture-to-Context Inbox" }),
-      el("div", {
-        class: "muted",
-        text: "Forward screenshots, voice memos, PDFs, or notes from your phone to your Telegram bot. Click Attach to Prompt in the side panel to inject them straight into your active Antigravity conversation.",
-      })
+      el("span", { class: "tiny", text: "Forward photos, PDFs or notes → Attach to Prompt" })
     )
   );
 
@@ -892,8 +896,8 @@ function renderRoutes() {
         "aria-label": `Model for ${r.label}`,
         onChange: (e) => callAction("upsert_route", { ...r, model: e.target.value }),
       },
-      ...["inherit", "flash_lite", "flash", "pro"].map((m) =>
-        el("option", { value: m, text: m, selected: (r.model || "inherit") === m })
+      ...MODEL_OPTIONS.map((m) =>
+        el("option", { value: m.value, text: m.label, selected: (r.model || "inherit") === m.value })
       )
     );
 
@@ -975,7 +979,19 @@ function renderRoutes() {
               onChange: (e) => callAction("upsert_route", { ...r, liveProgress: e.target.checked }),
             }),
             el("span", { text: "Live progress edits" })
-          )
+          ),
+          (r.chatType === "group" || r.chatType === "supergroup") &&
+            el(
+              "label",
+              { class: "row tiny", style: "cursor:pointer" },
+              el("input", {
+                type: "checkbox",
+                class: "toggle-input",
+                checked: Boolean(r.mentionOnly),
+                onChange: (e) => callAction("upsert_route", { ...r, mentionOnly: e.target.checked }),
+              }),
+              el("span", { text: "Group: @mention / reply only" })
+            )
         )
       )
     );
@@ -1154,8 +1170,8 @@ function renderEventsConfig() {
       id: "def-model",
       onChange: (e) => savePatch({ defaultModel: e.target.value }),
     },
-    ...["inherit", "flash_lite", "flash", "pro"].map((m) =>
-      el("option", { value: m, text: m, selected: (cfg.defaultModel || "inherit") === m })
+    ...MODEL_OPTIONS.map((m) =>
+      el("option", { value: m.value, text: m.label, selected: (cfg.defaultModel || "inherit") === m.value })
     )
   );
 

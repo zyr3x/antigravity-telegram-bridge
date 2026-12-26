@@ -15,6 +15,10 @@
   <a href="#why-telegram-bridge">Features</a>
 </p>
 
+<p align="center">
+  <img src="assets/preview.png" alt="Bridge for Telegram Dashboard — Live Overview, Capture-to-Prompt Inbox, and Multi-Chat Forum Topics" width="900">
+</p>
+
 ---
 
 ## Why Telegram Bridge?
