@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Telegram Bridge logo" width="108" height="108">
+  <img src="assets/logo.png" alt="Bridge for Telegram logo" width="108" height="108">
 </p>
 
 <h1 align="center">Bridge for Telegram</h1>
@@ -12,7 +12,7 @@
   <a href="https://zyr3x.github.io/antigravity-telegram-bridge/">Website</a> ·
   <a href="https://zyr3x.github.io/antigravity-telegram-bridge/privacy.html">Privacy</a> ·
   <a href="#20-second-setup">20-Second Setup</a> ·
-  <a href="#why-telegram-bridge">Features</a>
+  <a href="#why-bridge-for-telegram">Features</a>
 </p>
 
 <p align="center">
@@ -21,17 +21,17 @@
 
 ---
 
-## Why Telegram Bridge?
+## Why Bridge for Telegram?
 
-Rather than duplicating single-user mobile remote control, **Telegram Bridge** turns Telegram into a **local-first, zero-idle-token workflow fabric** for developers and teams:
+Rather than duplicating single-user mobile remote control, **Bridge for Telegram** turns Telegram into a **local-first, zero-idle-token workflow fabric** for developers and teams:
 
-- **Zero Idle Tokens (100% Event-Driven):** A lightweight Node.js **Sidecar** daemon uses native Telegram `getUpdates` long-polling (`0` LLM tokens while idle) and handles `/chats`, `/new`, `/model`, `/status`, `/bind`, `/pause`, and `/resume` locally. Native **Lifecycle Hooks** (`Stop`, `PreToolUse`, `PostToolUse`, `SessionStart`) auto-deliver final responses and live tool progress directly from transcripts with **zero extra agent tool calls**.
-- **20-Second 1-Tap Pairing (No `@userinfobot`, No `.env`):** Open **Telegram Bridge** in the Antigravity sidebar, paste your `@BotFather` token, and click one deep link (`t.me/<bot>?start=pair_XXXX`). Tap **Start** in Telegram — your account is paired, commands are registered, and your first route is live.
+- **Zero Idle Tokens (100% Event-Driven):** A lightweight Node.js **Sidecar** daemon uses native Telegram `getUpdates` long-polling (`0` LLM tokens while idle) and handles `/chats`, `/join`, `/leave`, `/new`, `/model`, `/status`, `/bind`, `/mute`, and `/unmute` locally. Native **Lifecycle Hooks** (`Stop`, `PreToolUse`, `PostToolUse`, `SessionStart`) auto-deliver final responses and live tool progress directly from transcripts with **zero extra agent tool calls**.
+- **20-Second 1-Tap Pairing (No `@userinfobot`, No `.env`):** Open **Bridge for Telegram** in the Antigravity sidebar, paste your `@BotFather` token, and click one deep link (`t.me/<bot>?start=pair_XXXX`). Tap **Start** in Telegram — your account is paired, commands are registered, and your first route is live.
 - **Multi-Chat &amp; Telegram Forum Topics:** Map Telegram Supergroup Forum Topics **1:1 to isolated Antigravity conversations** (`#backend`, `#frontend`, `#devops`, `#qa`). Each route supports its own **model tier** (`inherit`, `flash_lite`, `flash`, `pro`) and **mode**:
   - `interactive` — full 2-way agent workstream + **Reply-to-Route** (reply to any older bot message to steer that exact conversation)
   - `capture_only` — zero-token mobile intake inbox
   - `notifications_only` — 1-way team/CI alert channel with Quiet Hours
-- **Capture-to-Prompt Inbox (Native Side Panel):** Snap a whiteboard photo, forward a client PDF, or record a voice note into Telegram → open the **Telegram Bridge** side panel and click **Attach to Prompt** to inject it straight into your active Antigravity conversation as a native context pill, or launch a background agent task in one click.
+- **Capture-to-Prompt Inbox (Native Side Panel):** Snap a whiteboard photo, forward a client PDF, or record a voice note into Telegram → open the **Bridge for Telegram** side panel and click **Attach to Prompt** to inject it straight into your active Antigravity conversation as a native context pill, or launch a background agent task in one click.
 - **Human-in-the-Loop Decision Buttons (`telegram_ask`):** Agents can request deployment sign-offs or architecture picks via clickable Telegram inline keyboards (sync wait or async push back).
 - **100% Local-First &amp; Zero Dependencies:** Runs on Antigravity's bundled Node.js runtime (`macOS`, `Windows`, `Linux`). No custom domain, no webhook server, no ngrok, no third-party relay — credentials stay on your machine (`0600`) and connect directly to `api.telegram.org`.
 
@@ -56,7 +56,7 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 ## 20-Second Setup
 
-1. Open **Plugins → Telegram Bridge** in the Antigravity left sidebar (or ask your agent: *"setup telegram"*).
+1. Open **Plugins → Bridge for Telegram** in the Antigravity left sidebar (or ask your agent: *"setup telegram"*).
 2. Click **Open @BotFather**, create a bot, paste the token, and click **Verify &amp; Connect**.
 3. Click **Pair in Telegram** and tap **Start** — done.
 

@@ -1,5 +1,5 @@
 {
-  "display_name": "Telegram Bridge Listener",
+  "display_name": "Bridge for Telegram Listener",
   "description": "Event-driven Telegram long-polling daemon that routes incoming messages, forum topics, attachments, and local commands to Antigravity conversations with zero idle LLM tokens.",
   "command": "node",
   "args": [

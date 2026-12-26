@@ -8,18 +8,18 @@ description: >-
   routing, or interactive approvals.
 ---
 
-# Telegram Bridge (v2.0 — Event-Driven, Zero Idle Tokens)
+# Bridge for Telegram (v2.0 — Event-Driven, Zero Idle Tokens)
 
-Telegram Bridge connects Antigravity to Telegram using a background **Sidecar**
+Bridge for Telegram connects Antigravity to Telegram using a background **Sidecar**
 long-polling daemon, zero-token **Lifecycle Hooks**, and an interactive **MCP
 App Dashboard** (accessible from the **Plugins** sidebar or side panel).
 
 ## Core Principles (Token Discipline)
 
 1. **Never create a polling CRON.** The bundled Sidecar daemon handles incoming
-   Telegram updates, local slash commands (`/chats`, `/new`, `/model`,
-   `/status`, `/bind`, `/pause`, `/resume`), and 1-tap pairing at **0 LLM
-   tokens**.
+   Telegram updates, local slash commands (`/chats`, `/join`, `/leave`, `/new`,
+   `/model`, `/status`, `/bind`, `/mute`, `/unmute`), and 1-tap pairing at **0
+   LLM tokens**.
 2. **Never call `telegram_send` just to repeat your final answer** in a bound
    conversation — the `Stop` lifecycle hook automatically formats and delivers
    your final response to Telegram with **0 extra tool calls**.
