@@ -12,6 +12,8 @@ import {
 } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import {
+  DEFAULT_ANTIGRAVITY_MODELS,
+  discoverAvailableModels,
   getAgentApiDiagnostics,
   listAntigravityConversations,
 } from "./core/agentapi.mjs";
@@ -56,6 +58,30 @@ const DASHBOARD_URI = "ui://telegram-bridge/dashboard.html";
 const CARD_URI = "ui://telegram-bridge/status-card.html";
 
 const dataDir = resolveDataDir(process.argv.slice(2), { recordPointer: true });
+let modelRefreshInFlight = false;
+
+function triggerBackgroundModelDiscovery(force = false) {
+  if (modelRefreshInFlight) return;
+  const state = loadState(dataDir);
+  const ageMs = state.modelsUpdatedAt ? Date.now() - Date.parse(state.modelsUpdatedAt) : Infinity;
+  if (!force && state.availableModels?.length > 1 && ageMs < 6 * 3600 * 1000) return;
+
+  modelRefreshInFlight = true;
+  discoverAvailableModels()
+    .then((models) => {
+      if (models && models.length > 1) {
+        updateState(dataDir, (s) => {
+          s.availableModels = models;
+          s.modelsUpdatedAt = new Date().toISOString();
+          return s;
+        });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      modelRefreshInFlight = false;
+    });
+}
 
 /**
  * Blocks accidental or prompt-injected exfiltration of sensitive credentials/keys via telegram_send(mediaPath).
@@ -104,6 +130,7 @@ function loadHtml(envOverrideKey, fallbackHtml) {
 }
 
 async function buildSnapshot() {
+  triggerBackgroundModelDiscovery(false);
   const config = loadConfig(dataDir);
   const state = loadState(dataDir);
   const lock = readPollerLock(dataDir);
@@ -148,8 +175,12 @@ async function buildSnapshot() {
       : null;
 
   return {
-    version: "2.0.0",
+    version: "2.0.1",
     configured: isConfigured(config),
+    availableModels:
+      state.availableModels && state.availableModels.length > 1
+        ? state.availableModels
+        : DEFAULT_ANTIGRAVITY_MODELS,
     config: sanitizeConfigForUi(config),
     daemon: {
       ...state.daemon,

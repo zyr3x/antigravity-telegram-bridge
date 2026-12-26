@@ -48,6 +48,8 @@ export function createDefaultState() {
     messageMap: {}, // "chatId:messageId" -> { conversationId, routeId, threadId, ts }
     inbox: [], // recent captured Telegram messages/files for 1-click Attach-to-Prompt
     pendingAsks: {}, // askId -> { id, chatId, threadId, question, options, status, answer, answeredBy, createdAt, answeredAt }
+    availableModels: null, // cached [{ value, label }] from `agy models`
+    modelsUpdatedAt: null,
     stats: {
       messagesIn: 0,
       messagesOut: 0,
@@ -97,6 +99,8 @@ function deepMergeState(raw) {
     messageMap: raw.messageMap && typeof raw.messageMap === "object" ? raw.messageMap : {},
     inbox: Array.isArray(raw.inbox) ? raw.inbox : [],
     pendingAsks: raw.pendingAsks && typeof raw.pendingAsks === "object" ? raw.pendingAsks : {},
+    availableModels: Array.isArray(raw.availableModels) ? raw.availableModels : null,
+    modelsUpdatedAt: raw.modelsUpdatedAt || null,
     stats: { ...def.stats, ...(raw.stats || {}) },
     daemon: { ...def.daemon, ...(raw.daemon || {}) },
   };

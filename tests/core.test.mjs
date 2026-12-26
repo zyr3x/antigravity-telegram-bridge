@@ -30,6 +30,7 @@ import {
 import { extractLastAssistantTurn } from "../src/core/transcript.mjs";
 import { processTelegramUpdate } from "../src/core/router.mjs";
 import { redactToken } from "../src/core/telegram-api.mjs";
+import { parseAgyModelsOutput } from "../src/core/agentapi.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -498,4 +499,17 @@ test("security: redacts bot tokens in errors, locks out pairing brute-force, blo
     globalThis.fetch = origFetch;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("agentapi: parses live agy models CLI output cleanly including spinner frames", () => {
+  const sample =
+    "\r⠋ Fetching available models...\r⠙ Fetching available models...\rgemini-4-neon-high            Gemini Neon (High)\n" +
+    "gemini-pro-orchestrator-neon  Orchestrator (Neon)\n" +
+    "claude-sonnet-5-5-high        Claude Sonnet 5.5 (High)\n";
+  const parsed = parseAgyModelsOutput(sample);
+  assert.equal(parsed.length, 4);
+  assert.deepEqual(parsed[0], { value: "inherit", label: "Auto (App Default)" });
+  assert.deepEqual(parsed[1], { value: "gemini-4-neon-high", label: "Gemini Neon (High)" });
+  assert.deepEqual(parsed[2], { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" });
+  assert.deepEqual(parsed[3], { value: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" });
 });

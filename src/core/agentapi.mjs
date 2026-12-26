@@ -10,6 +10,70 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const SAFE_CONV_ID_RE = /^[a-zA-Z0-9_-]{6,80}$/;
 const SAFE_MODEL_RE = /^[a-zA-Z0-9._-]{2,64}$/;
 
+export const DEFAULT_ANTIGRAVITY_MODELS = [
+  { value: "inherit", label: "Auto (App Default)" },
+  { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+  { value: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
+  { value: "gemini-4-neon-high", label: "Gemini Neon (High)" },
+  { value: "gemini-4-neon-xhigh", label: "Gemini Neon (XHigh)" },
+  { value: "gemini-4-neon-medium", label: "Gemini Neon (Medium)" },
+  { value: "gemini-4-neon-low", label: "Gemini Neon (Low)" },
+  { value: "gemini-4-carbon-high", label: "Gemini Carbon (High)" },
+  { value: "gemini-4-carbon-medium", label: "Gemini Carbon (Medium)" },
+  { value: "gemini-4-carbon-low", label: "Gemini Carbon (Low)" },
+  { value: "gemini-helium-high", label: "Gemini Helium (High)" },
+  { value: "gemini-helium-xhigh", label: "Gemini Helium (XHigh)" },
+  { value: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { value: "gemini-helium-low", label: "Gemini Helium (Low)" },
+  { value: "gemini-4-hydrogen-high", label: "Gemini Hydrogen (High)" },
+  { value: "gemini-4-hydrogen-xhigh", label: "Gemini Hydrogen (XHigh)" },
+  { value: "gemini-4-hydrogen-medium", label: "Gemini Hydrogen (Medium)" },
+  { value: "gemini-4-hydrogen-low", label: "Gemini Hydrogen (Low)" },
+];
+
+export function parseAgyModelsOutput(rawOutput) {
+  const results = [];
+  const seen = new Set();
+  // Strip ANSI escape codes & carriage-return spinner frames
+  const cleaned = String(rawOutput || "").replace(/\x1B\[[0-9;]*[a-zA-Z]/g, "");
+  for (const rawLine of cleaned.split(/\r?\n/)) {
+    // Spinner frames sit before \r on the first line — take the segment after the last \r
+    const line = rawLine.split("\r").pop().trim();
+    if (!line || line.startsWith("Fetching") || line.startsWith("Usage:")) continue;
+    const match = line.match(/^([a-z0-9][a-z0-9._-]{2,63})\s{2,}(.+)$/i);
+    if (!match) continue;
+    const value = match[1].trim();
+    const label = match[2].trim();
+    if (SAFE_MODEL_RE.test(value) && label && !seen.has(value)) {
+      seen.add(value);
+      results.push({ value, label });
+    }
+  }
+  if (results.length === 0) return null;
+  return [{ value: "inherit", label: "Auto (App Default)" }, ...results];
+}
+
+export async function discoverAvailableModels() {
+  const candidates = [
+    path.join(os.homedir(), ".local", "bin", "agy"),
+    "agy",
+  ];
+  for (const bin of candidates) {
+    if (bin !== "agy" && !fs.existsSync(bin)) continue;
+    try {
+      const { stdout, stderr } = await execFileAsync(bin, ["models"], {
+        timeout: 12_000,
+        env: process.env,
+      });
+      const parsed = parseAgyModelsOutput(`${stdout}\n${stderr}`);
+      if (parsed && parsed.length > 1) return parsed;
+    } catch {
+      // fall through
+    }
+  }
+  return null;
+}
+
 function sanitizeModel(model) {
   if (!model || model === "inherit") return "inherit";
   const m = String(model).trim();

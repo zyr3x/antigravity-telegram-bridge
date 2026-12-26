@@ -7,12 +7,34 @@ import { z } from "zod";
 
 const ToggleAuxPaneResultSchema = z.object({ isError: z.boolean().optional() }).passthrough();
 
-const MODEL_OPTIONS = [
+const FALLBACK_MODEL_OPTIONS = [
   { value: "inherit", label: "Auto (App Default)" },
-  { value: "flash_lite", label: "Fastest — Flash Lite" },
-  { value: "flash", label: "Balanced — Flash" },
-  { value: "pro", label: "Deep Reasoning — Pro" },
+  { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+  { value: "gemini-pro-orchestrator", label: "Orchestrator (Carbon)" },
+  { value: "gemini-4-neon-high", label: "Gemini Neon (High)" },
+  { value: "gemini-4-neon-xhigh", label: "Gemini Neon (XHigh)" },
+  { value: "gemini-4-neon-medium", label: "Gemini Neon (Medium)" },
+  { value: "gemini-4-neon-low", label: "Gemini Neon (Low)" },
+  { value: "gemini-4-carbon-high", label: "Gemini Carbon (High)" },
+  { value: "gemini-4-carbon-medium", label: "Gemini Carbon (Medium)" },
+  { value: "gemini-4-carbon-low", label: "Gemini Carbon (Low)" },
+  { value: "gemini-helium-high", label: "Gemini Helium (High)" },
+  { value: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+  { value: "gemini-4-hydrogen-high", label: "Gemini Hydrogen (High)" },
+  { value: "gemini-4-hydrogen-medium", label: "Gemini Hydrogen (Medium)" },
+  { value: "gemini-4-hydrogen-low", label: "Gemini Hydrogen (Low)" },
 ];
+
+function getModelOptions(currentVal = "inherit") {
+  const base =
+    Array.isArray(snapshot?.availableModels) && snapshot.availableModels.length > 1
+      ? snapshot.availableModels
+      : FALLBACK_MODEL_OPTIONS;
+  if (currentVal && !base.some((m) => m.value === currentVal)) {
+    return [...base, { value: currentVal, label: currentVal }];
+  }
+  return base;
+}
 
 const app = new App({ name: "Bridge for Telegram", version: "2.0.0" }, {});
 
@@ -91,6 +113,7 @@ function computeSnapshotSig(snap) {
     inboxTop: snap.inbox?.[0]?.id || null,
     inboxLen: snap.inbox?.length || 0,
     evTop: snap.events?.[0]?.id || null,
+    modelsLen: snap.availableModels?.length || 0,
     stats: snap.stats,
   });
 }
@@ -890,13 +913,14 @@ function renderRoutes() {
       ...convOptions
     );
 
+    const modelOpts = getModelOptions(r.model || "inherit");
     const modelSel = el(
       "select",
       {
         "aria-label": `Model for ${r.label}`,
         onChange: (e) => callAction("upsert_route", { ...r, model: e.target.value }),
       },
-      ...MODEL_OPTIONS.map((m) =>
+      ...modelOpts.map((m) =>
         el("option", { value: m.value, text: m.label, selected: (r.model || "inherit") === m.value })
       )
     );
@@ -1164,13 +1188,14 @@ function renderEventsConfig() {
   // Quiet Hours & Defaults
   const qhStart = el("input", { type: "time", id: "qh-start", value: ev.quietHours?.start || "23:00" });
   const qhEnd = el("input", { type: "time", id: "qh-end", value: ev.quietHours?.end || "08:00" });
+  const defModelOpts = getModelOptions(cfg.defaultModel || "inherit");
   const defModel = el(
     "select",
     {
       id: "def-model",
       onChange: (e) => savePatch({ defaultModel: e.target.value }),
     },
-    ...MODEL_OPTIONS.map((m) =>
+    ...defModelOpts.map((m) =>
       el("option", { value: m.value, text: m.label, selected: (cfg.defaultModel || "inherit") === m.value })
     )
   );
@@ -1199,7 +1224,7 @@ function renderEventsConfig() {
         })
       ),
       el("hr", { class: "divider" }),
-      el("div", { class: "field" }, el("label", { for: "def-model", text: "Default Model Tier for New Telegram Sessions" }), defModel)
+      el("div", { class: "field" }, el("label", { for: "def-model", text: "Default Model for New Telegram Sessions" }), defModel)
     )
   );
 }

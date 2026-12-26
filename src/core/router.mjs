@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  DEFAULT_ANTIGRAVITY_MODELS,
   createAntigravityConversation,
   listAntigravityConversations,
   sendToAntigravityConversation,
@@ -349,7 +350,7 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
         "• <code>/chats</code> or <code>/join</code> — pick &amp; join an Antigravity conversation",
         "• <code>/leave</code> — detach &amp; unsubscribe from the current conversation",
         "• <code>/new [title]</code> — start a fresh conversation",
-        "• <code>/model [inherit|flash_lite|flash|pro]</code> — set model tier",
+        "• <code>/model [id]</code> — pick Antigravity model (Neon, Carbon, Helium, Hydrogen, Orchestrator)",
         "• <code>/bind [label]</code> — register this chat or topic as a route",
         "• <code>/mute</code> / <code>/unmute</code> — temporarily mute auto-replies",
         "• <code>/status</code> — show active route, hooks &amp; token savings",
@@ -443,44 +444,71 @@ async function handleLocalCommand(dataDir, config, msg, route, parsed) {
 
   if (cmd === "model") {
     recordLocalCommandStat(dataDir);
-    const tiers = [
-      { id: "inherit", label: "Auto (Default)" },
-      { id: "flash_lite", label: "Fastest (Lite)" },
-      { id: "flash", label: "Balanced (Flash)" },
-      { id: "pro", label: "Deep (Pro)" },
-    ];
-    const valid = tiers.map((t) => t.id);
-    if (arg && valid.includes(arg)) {
-      updateConfig(dataDir, (cfg) => {
-        const target = cfg.routes.find((r) => r.id === route.id);
-        if (target) target.model = arg;
-        return cfg;
-      });
-      const picked = tiers.find((t) => t.id === arg);
-      await sendMessage(config.botToken, {
-        chatId,
-        threadId,
-        text: `🧠 Model for <b>${escapeHtml(route.label)}</b> set to <b>${escapeHtml(picked?.label || arg)}</b>.`,
-      });
-      return true;
+    const state = loadState(dataDir);
+    const catalog =
+      state.availableModels && state.availableModels.length > 1
+        ? state.availableModels
+        : DEFAULT_ANTIGRAVITY_MODELS;
+
+    if (arg) {
+      const exact = catalog.find(
+        (m) => m.value.toLowerCase() === arg.toLowerCase() || m.label.toLowerCase() === arg.toLowerCase()
+      );
+      if (exact) {
+        updateConfig(dataDir, (cfg) => {
+          const target = cfg.routes.find((r) => r.id === route.id);
+          if (target) target.model = exact.value;
+          return cfg;
+        });
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text: `🧠 Model for <b>${escapeHtml(route.label)}</b> set to <b>${escapeHtml(exact.label)}</b>.`,
+        });
+        return true;
+      }
     }
 
-    const kb = buildInlineKeyboard([
-      tiers.slice(0, 2).map((t) => ({
-        text: `${(route.model || "inherit") === t.id ? "✓ " : ""}${t.label}`,
-        callback_data: `md:${t.id}`,
-      })),
-      tiers.slice(2).map((t) => ({
-        text: `${(route.model || "inherit") === t.id ? "✓ " : ""}${t.label}`,
-        callback_data: `md:${t.id}`,
-      })),
-    ]);
-    const current = tiers.find((t) => t.id === (route.model || "inherit"));
+    // Curate top quick-pick buttons (Auto, Orchestrators, flagship High/XHigh variants) so keyboard stays compact
+    const preferred = [
+      "inherit",
+      "gemini-pro-orchestrator-neon",
+      "gemini-pro-orchestrator",
+      "gemini-4-neon-high",
+      "gemini-4-neon-xhigh",
+      "gemini-4-carbon-high",
+      "gemini-helium-high",
+      "gemini-4-hydrogen-high",
+    ];
+    const picks = [];
+    for (const id of preferred) {
+      const found = catalog.find((m) => m.value === id);
+      if (found) picks.push(found);
+    }
+    for (const m of catalog) {
+      if (picks.length >= 10) break;
+      if (!picks.some((p) => p.value === m.value)) picks.push(m);
+    }
+
+    const rows = [];
+    for (let i = 0; i < picks.length; i += 2) {
+      rows.push(
+        picks.slice(i, i + 2).map((t) => ({
+          text: `${(route.model || "inherit") === t.value ? "✓ " : ""}${t.label}`,
+          callback_data: `md:${t.value}`,
+        }))
+      );
+    }
+
+    const current = catalog.find((t) => t.value === (route.model || "inherit"));
     await sendMessage(config.botToken, {
       chatId,
       threadId,
-      text: `🧠 Current model for <b>${escapeHtml(route.label)}</b>: <b>${escapeHtml(current?.label || "Auto (Default)")}</b>.\nPick a tier:`,
-      replyMarkup: kb,
+      text:
+        `🧠 Current model for <b>${escapeHtml(route.label)}</b>: <b>${escapeHtml(
+          current?.label || route.model || "Auto (App Default)"
+        )}</b>\n` + `Pick a model (or send <code>/model &lt;model-id&gt;</code>):`,
+      replyMarkup: buildInlineKeyboard(rows),
     });
     return true;
   }
