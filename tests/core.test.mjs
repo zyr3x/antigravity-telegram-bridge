@@ -31,7 +31,12 @@ import {
 import { extractLastAssistantTurn } from "../src/core/transcript.mjs";
 import { processTelegramUpdate } from "../src/core/router.mjs";
 import { redactToken } from "../src/core/telegram-api.mjs";
-import { parseAgyModelsOutput } from "../src/core/agentapi.mjs";
+import {
+  cleanAgentApiError,
+  parseAgyModelsOutput,
+  resolveAgentApiInvocation,
+  sendToAntigravityConversation,
+} from "../src/core/agentapi.mjs";
 import {
   analyzeAssistantReply,
   buildDeckKeyboard,
@@ -521,6 +526,66 @@ test("agentapi: parses live agy models CLI output cleanly including spinner fram
   assert.deepEqual(parsed[1], { value: "gemini-4-neon-high", label: "Gemini Neon (High)" });
   assert.deepEqual(parsed[2], { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" });
   assert.deepEqual(parsed[3], { value: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" });
+});
+
+test("agentapi: prepends 'agentapi' subcommand for ANTIGRAVITY_AGENTAPI_EXE language_server and handles JSON errors", async () => {
+  const dir = makeTmpDir();
+  const origExe = process.env.ANTIGRAVITY_AGENTAPI_EXE;
+  const fakeLs = path.join(dir, "language_server");
+  const argsLog = path.join(dir, "args.jsonl");
+  fs.writeFileSync(
+    fakeLs,
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(argsLog)}, JSON.stringify(args) + "\\n");
+if (args[0] !== "agentapi") {
+  console.error("ERROR: logging before google.Init: Starting language server process");
+  process.exit(2);
+}
+if (args.includes("--as-user")) {
+  console.log(JSON.stringify({ response: {}, error: "--as-user can only be used by a sidecar" }));
+  process.exit(0);
+}
+console.log(JSON.stringify({ response: { sendMessage: { recipientId: args[args.length - 2] } } }));
+`,
+    { mode: 0o755 }
+  );
+
+  try {
+    process.env.ANTIGRAVITY_AGENTAPI_EXE = fakeLs;
+    const inv = resolveAgentApiInvocation();
+    assert.equal(inv.file, fakeLs);
+    assert.deepEqual(inv.prefixArgs, ["agentapi"]);
+
+    const res = await sendToAntigravityConversation({
+      conversationId: "b50df3a1-7fd7-41d6-965d-39ae17b459ed",
+      content: "что еще умеешь ?",
+      asUser: true,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(res.via, "agentapi-agent");
+
+    const calls = fs
+      .readFileSync(argsLog, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0][0], "agentapi");
+    assert.ok(calls[0].includes("--as-user"));
+    assert.equal(calls[1][0], "agentapi");
+    assert.ok(!calls[1].includes("--as-user"));
+
+    assert.equal(
+      cleanAgentApiError("ERROR: logging before google.Init: I1226 server.go\nReal failure"),
+      "Real failure"
+    );
+  } finally {
+    if (origExe === undefined) delete process.env.ANTIGRAVITY_AGENTAPI_EXE;
+    else process.env.ANTIGRAVITY_AGENTAPI_EXE = origExe;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("smart-ui & router: zero-server DEFLATE URL codec, smart reply detection, deck pagination, and Mini App form return", async () => {

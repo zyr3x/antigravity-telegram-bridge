@@ -183,7 +183,7 @@ async function buildSnapshot() {
       : null;
 
   return {
-    version: "2.1.0",
+    version: "2.1.1",
     configured: isConfigured(config),
     availableModels:
       state.availableModels && state.availableModels.length > 1
@@ -311,7 +311,7 @@ function resolveTargetRoute(config, { routeId, chatId, threadId }) {
 
 const server = new McpServer({
   name: "telegram-bridge",
-  version: "2.1.0",
+  version: "2.1.1",
 });
 
 // ---------------------------------------------------------------------------

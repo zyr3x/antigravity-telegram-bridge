@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { resolveDataDir } from "./core/paths.mjs";
 import { processTelegramUpdate } from "./core/router.mjs";
 import {
@@ -11,11 +13,29 @@ import {
 } from "./core/store.mjs";
 import { getUpdates } from "./core/telegram-api.mjs";
 
+const SELF_PATH = fileURLToPath(import.meta.url);
+const INITIAL_MTIME_MS = (() => {
+  try {
+    return fs.statSync(SELF_PATH).mtimeMs;
+  } catch {
+    return 0;
+  }
+})();
+
 const dataDir = resolveDataDir(process.argv.slice(2));
 const OWNER = "sidecar";
 
 let shuttingDown = false;
 let activeAbort = null;
+
+function hasBundleUpdatedOnDisk() {
+  if (!INITIAL_MTIME_MS) return false;
+  try {
+    return fs.statSync(SELF_PATH).mtimeMs > INITIAL_MTIME_MS + 50;
+  } catch {
+    return false;
+  }
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -41,6 +61,12 @@ async function runLoop() {
   let backoffMs = 2000;
 
   while (!shuttingDown) {
+    // Auto-reload when plugin bundle is rebuilt or updated on disk (supervisor restart_policy: "always")
+    if (hasBundleUpdatedOnDisk()) {
+      releasePollerLock(dataDir);
+      process.exit(0);
+    }
+
     const config = loadConfig(dataDir);
     const state = loadState(dataDir);
     const hasPairing = Boolean(state.pairing && Date.now() < Date.parse(state.pairing.expiresAt || 0));

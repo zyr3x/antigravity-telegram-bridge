@@ -80,19 +80,72 @@ function sanitizeModel(model) {
   return SAFE_MODEL_RE.test(m) ? m : "inherit";
 }
 
-export function resolveAgentApiBin() {
+export function resolveAgentApiInvocation() {
+  const exe = process.env.ANTIGRAVITY_AGENTAPI_EXE;
+  if (exe && fs.existsSync(exe)) {
+    // Per Antigravity sidecar_sdk: ANTIGRAVITY_AGENTAPI_EXE points to the `language_server`
+    // binary, which requires `'agentapi'` as its first positional subcommand unless `exe`
+    // already points directly to an `agentapi` wrapper script/shim.
+    const base = path.basename(exe).toLowerCase();
+    const isShim = /^agentapi(\.exe|\.bat|\.cmd|\.sh)?$/.test(base);
+    return { file: exe, prefixArgs: isShim ? [] : ["agentapi"] };
+  }
+
   const candidates = [
-    process.env.ANTIGRAVITY_AGENTAPI_EXE,
     path.join(os.homedir(), ".gemini", "antigravity", "bin", "agentapi"),
     path.join(os.homedir(), ".gemini", "antigravity", "bin", "agentapi.exe"),
     "agentapi",
-  ].filter(Boolean);
-
+  ];
   for (const c of candidates) {
-    if (c === "agentapi") return c;
-    if (fs.existsSync(c)) return c;
+    if (c === "agentapi" || fs.existsSync(c)) {
+      return { file: c, prefixArgs: [] };
+    }
   }
   return null;
+}
+
+export function resolveAgentApiBin() {
+  return resolveAgentApiInvocation()?.file || null;
+}
+
+export function cleanAgentApiError(raw) {
+  return String(raw || "")
+    .split(/\r?\n/)
+    .filter((line) => !/^ERROR:\s*logging before google\.Init:/i.test(line.trim()))
+    .join("\n")
+    .trim();
+}
+
+async function runAgentApi(subArgs) {
+  const inv = resolveAgentApiInvocation();
+  if (!inv) {
+    return {
+      ok: false,
+      error: "agentapi binary not found — sidecar must run inside Antigravity App to push messages into conversations.",
+    };
+  }
+  try {
+    const { stdout, stderr } = await execFileAsync(inv.file, [...inv.prefixArgs, ...subArgs], {
+      timeout: 20_000,
+      env: process.env,
+    });
+    const outTrim = String(stdout || "").trim();
+    if (outTrim.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(outTrim);
+        if (parsed && typeof parsed.error === "string" && parsed.error.trim()) {
+          return { ok: false, error: cleanAgentApiError(parsed.error), data: parsed };
+        }
+        return { ok: true, data: parsed, stdout: outTrim, stderr };
+      } catch {
+        // non-JSON stdout
+      }
+    }
+    return { ok: true, data: null, stdout: outTrim, stderr };
+  } catch (err) {
+    const combinedErr = cleanAgentApiError(err?.stderr || err?.stdout || err?.message || String(err));
+    return { ok: false, error: combinedErr || "agentapi invocation failed" };
+  }
 }
 
 function hasConversationServiceEnv() {
@@ -145,30 +198,29 @@ export async function listAntigravityConversations({ pageSize = 25 } = {}) {
 export async function createAntigravityConversation({ prompt, title = "", model = "inherit", projectId = null }) {
   const safeModel = sanitizeModel(model);
   // 1. Prefer agentapi CLI in sidecar contexts (automatically scoped to Antigravity sidecar project)
-  const bin = resolveAgentApiBin();
-  if (bin) {
+  if (resolveAgentApiInvocation()) {
     const args = ["new-conversation"];
     if (safeModel !== "inherit") args.push(`--model=${safeModel}`);
     if (title) args.push(`--title=${String(title).replace(/[\r\n]/g, " ").slice(0, 100)}`);
     args.push("--", String(prompt));
-    try {
-      const { stdout, stderr } = await execFileAsync(bin, args, {
-        timeout: 20_000,
-        env: process.env,
-      });
-      const combined = `${stdout}\n${stderr}`;
-      const match = combined.match(UUID_RE);
+
+    const res = await runAgentApi(args);
+    if (res.ok) {
+      const jsonId =
+        res.data?.response?.newConversation?.conversationId ||
+        res.data?.response?.newConversation?.id ||
+        res.data?.conversationId ||
+        null;
+      const match = jsonId || `${res.stdout}\n${res.stderr || ""}`.match(UUID_RE)?.[0] || null;
       return {
         ok: true,
         via: "agentapi",
-        conversationId: match ? match[0] : null,
-        raw: combined.trim(),
+        conversationId: match,
+        raw: res.stdout,
       };
-    } catch (err) {
-      // Fall through to ConversationService if available
-      if (!hasConversationServiceEnv()) {
-        return { ok: false, error: err?.stderr || err?.message || String(err) };
-      }
+    }
+    if (!hasConversationServiceEnv()) {
+      return { ok: false, error: res.error };
     }
   }
 
@@ -197,13 +249,6 @@ export async function sendToAntigravityConversation({ conversationId, content, m
     return { ok: false, error: "Invalid conversationId format." };
   }
   const safeModel = sanitizeModel(model);
-  const bin = resolveAgentApiBin();
-  if (!bin) {
-    return {
-      ok: false,
-      error: "agentapi binary not found — sidecar must run inside Antigravity App to push messages into conversations.",
-    };
-  }
 
   const args = ["send-message"];
   if (asUser) {
@@ -214,28 +259,21 @@ export async function sendToAntigravityConversation({ conversationId, content, m
   }
   args.push("--", String(conversationId), String(content));
 
-  try {
-    const { stdout, stderr } = await execFileAsync(bin, args, {
-      timeout: 20_000,
-      env: process.env,
-    });
-    return { ok: true, via: "agentapi", raw: `${stdout}${stderr}`.trim() };
-  } catch (err) {
-    // If --as-user isn't permitted (non-sidecar process), retry without --as-user
-    if (asUser && /as-user|sidecar|permission/i.test(String(err?.stderr || err?.message))) {
-      try {
-        const retryArgs = ["send-message", "--", String(conversationId), String(content)];
-        const { stdout, stderr } = await execFileAsync(bin, retryArgs, {
-          timeout: 20_000,
-          env: process.env,
-        });
-        return { ok: true, via: "agentapi-agent", raw: `${stdout}${stderr}`.trim() };
-      } catch (err2) {
-        return { ok: false, error: err2?.stderr || err2?.message || String(err2) };
-      }
-    }
-    return { ok: false, error: err?.stderr || err?.message || String(err) };
+  const first = await runAgentApi(args);
+  if (first.ok) {
+    return { ok: true, via: "agentapi", raw: first.stdout };
   }
+
+  // If --as-user isn't permitted (non-sidecar process), retry without --as-user
+  if (asUser && /as-user|sidecar|permission/i.test(String(first.error || ""))) {
+    const retry = await runAgentApi(["send-message", "--", String(conversationId), String(content)]);
+    if (retry.ok) {
+      return { ok: true, via: "agentapi-agent", raw: retry.stdout };
+    }
+    return { ok: false, error: retry.error };
+  }
+
+  return { ok: false, error: first.error };
 }
 
 export function getAgentApiDiagnostics() {
