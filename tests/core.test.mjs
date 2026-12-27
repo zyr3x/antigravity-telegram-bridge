@@ -280,8 +280,13 @@ test("mcp-server: stdio MCP protocol exposes 5 tools (1 app-only) and 2 valid ui
     assert.deepEqual(names, ["open_dashboard", "telegram_ask", "telegram_routes", "telegram_send", "telegram_ui", "ui_action"]);
 
     const dashTool = tools.find((t) => t.name === "open_dashboard");
+    assert.equal(dashTool.title, "Telegram Bridge");
     assert.equal(dashTool._meta.ui.resourceUri, "ui://telegram-bridge/dashboard.html");
     assert.equal(dashTool._meta["com.google.antigravity/ui"].entrypoints.length, 2);
+    assert.deepEqual(
+      dashTool._meta["com.google.antigravity/ui"].entrypoints.map((e) => e.title),
+      ["Telegram Bridge", "Telegram Bridge"]
+    );
 
     const uiActionTool = tools.find((t) => t.name === "ui_action");
     assert.deepEqual(uiActionTool._meta.ui.visibility, ["app"]);

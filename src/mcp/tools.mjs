@@ -59,7 +59,7 @@ export function registerModelTools(server, ctx) {
     server,
     "open_dashboard",
     {
-      title: "Bridge for Telegram",
+      title: "Telegram Bridge",
       description:
         "Open the Bridge for Telegram dashboard (setup wizard, 1-tap pairing, capture inbox, multi-chat/topic routes, event hooks, and live feed).",
       inputSchema: z.object({
@@ -74,13 +74,13 @@ export function registerModelTools(server, ctx) {
           entrypoints: [
             {
               type: "aux_pane",
-              title: "Bridge for Telegram",
+              title: "Telegram Bridge",
               tabKey: "resourceUri",
               hideFloatingComposer: true,
             },
             {
               type: "global",
-              title: "Bridge for Telegram",
+              title: "Telegram Bridge",
             },
           ],
         },
