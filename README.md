@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://zyr3x.github.io/antigravity-telegram-bridge/">Website</a> ·
+  <a href="https://zyr3x.github.io/antigravity-telegram-bridge/">Website &amp; 30s Demo</a> ·
   <a href="https://zyr3x.github.io/antigravity-telegram-bridge/privacy.html">Privacy</a> ·
   <a href="#20-second-setup">20-Second Setup</a> ·
   <a href="#why-bridge-for-telegram">Features</a>

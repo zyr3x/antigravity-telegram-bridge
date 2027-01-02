@@ -77,14 +77,17 @@ test("embed extraction: parses <agent-embed> tags while ignoring fenced and inli
     "```",
     "",
     '<agent-embed src="file:///tmp/second_card.htm" />',
+    '<agent-embed file="/tmp/third_card.html" />',
   ].join("\n");
 
   const { cleanMarkdown, embeds } = extractAgentEmbeds(md);
-  assert.equal(embeds.length, 2);
+  assert.equal(embeds.length, 3);
   assert.equal(embeds[0].filePath, "/tmp/status_card.html");
   assert.equal(embeds[1].filePath, "/tmp/second_card.htm");
+  assert.equal(embeds[2].filePath, "/tmp/third_card.html");
   assert.ok(!cleanMarkdown.includes("status_card.html"));
   assert.ok(!cleanMarkdown.includes("second_card.htm"));
+  assert.ok(!cleanMarkdown.includes("third_card.html"));
   assert.ok(cleanMarkdown.includes("ignored_inline.html"), "Inline code example must stay intact");
   assert.ok(cleanMarkdown.includes("ignored_fence.html"), "Fenced code example must stay intact");
 });
