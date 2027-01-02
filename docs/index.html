@@ -508,6 +508,53 @@
         height: auto;
       }
       .showcase-media [hidden] { display: none; }
+      .demo-sound-btn {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        z-index: 6;
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 13px;
+        border-radius: 999px;
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        background: rgba(7, 11, 22, 0.82);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: #f1f5f9;
+        font: inherit;
+        font-size: 0.76rem;
+        font-weight: 650;
+        cursor: pointer;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 18px rgba(56, 189, 248, 0.22);
+        transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+      }
+      .demo-sound-btn:hover {
+        background: rgba(14, 23, 42, 0.94);
+        border-color: rgba(125, 211, 252, 0.8);
+        transform: translateY(-1px);
+      }
+      .demo-sound-btn:focus-visible {
+        outline: 2px solid var(--accent-bright);
+        outline-offset: 2px;
+      }
+      .demo-sound-btn[aria-pressed="true"] {
+        border-color: rgba(52, 211, 153, 0.45);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      }
+      .demo-sound-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 10px var(--accent);
+      }
+      .demo-sound-btn[aria-pressed="true"] .demo-sound-dot {
+        background: var(--ok);
+        box-shadow: 0 0 10px var(--ok);
+      }
 
       /* KPI Telemetry Strip */
       .kpi-strip {
@@ -1308,12 +1355,22 @@
                   width="1440"
                   height="900"
                   poster="demo-poster.webp"
-                  aria-label="30-second product walkthrough of Bridge for Telegram v2.7 showing 20s 1-tap setup, Forum Topic Hub, /projects picker, inline Retina cards, Mini Apps, and 48 kHz Opus voice"
+                  aria-label="30-second narrated product walkthrough of Bridge for Telegram v2.7 showing 20s 1-tap setup, Forum Topic Hub, /projects picker, inline Retina cards, Mini Apps, and 48 kHz Opus voice"
                 >
-                  <source src="demo.webm" type="video/webm" />
-                  <source src="demo.mp4" type="video/mp4" />
-                  <track src="demo-en.vtt" kind="captions" srclang="en" label="English" />
+                  <source src="demo.webm?v=270a" type="video/webm" />
+                  <source src="demo.mp4?v=270a" type="video/mp4" />
+                  <track src="demo-en.vtt?v=270a" kind="captions" srclang="en" label="English" />
                 </video>
+                <button
+                  type="button"
+                  class="demo-sound-btn"
+                  id="demo-sound-btn"
+                  aria-pressed="false"
+                  aria-label="Unmute 30-second product demo audio"
+                >
+                  <span class="demo-sound-dot" aria-hidden="true"></span>
+                  <span id="demo-sound-label">🔇 Listen with Audio</span>
+                </button>
                 <img
                   id="shot-dashboard"
                   src="preview.png"
@@ -1808,11 +1865,45 @@
         syncScroll();
       }
 
-      // 3. Showcase View Switcher + Reduced-Motion Video Control + Gentle 3D Pointer Tilt
+      // 3. Showcase View Switcher + Reduced-Motion Video Control + 1-Tap Sound Toggle + Gentle 3D Pointer Tilt
       const stageTabs = Array.from(document.querySelectorAll(".stage-tab"));
       const shotDemo = document.getElementById("shot-demo");
       const shotDash = document.getElementById("shot-dashboard");
       const shotWiz = document.getElementById("shot-wizard");
+      const demoSoundBtn = document.getElementById("demo-sound-btn");
+      const demoSoundLabel = document.getElementById("demo-sound-label");
+      let demoUnmutedOnce = false;
+
+      function syncDemoSoundBtn() {
+        if (!shotDemo || !demoSoundBtn || !demoSoundLabel) return;
+        const soundOn = !shotDemo.muted && shotDemo.volume > 0;
+        demoSoundBtn.setAttribute("aria-pressed", String(soundOn));
+        demoSoundBtn.setAttribute(
+          "aria-label",
+          soundOn ? "Mute 30-second product demo audio" : "Unmute 30-second product demo audio"
+        );
+        demoSoundLabel.textContent = soundOn ? "🔊 Sound On" : "🔇 Listen with Audio";
+      }
+
+      if (shotDemo && demoSoundBtn) {
+        demoSoundBtn.addEventListener("click", () => {
+          const turningOn = shotDemo.muted || shotDemo.volume === 0;
+          if (turningOn) {
+            shotDemo.muted = false;
+            if (shotDemo.volume === 0) shotDemo.volume = 1;
+            if (!demoUnmutedOnce && shotDemo.currentTime > 2.5) {
+              shotDemo.currentTime = 0;
+            }
+            demoUnmutedOnce = true;
+            shotDemo.play().catch(() => {});
+          } else {
+            shotDemo.muted = true;
+          }
+          syncDemoSoundBtn();
+        });
+        shotDemo.addEventListener("volumechange", syncDemoSoundBtn);
+        syncDemoSoundBtn();
+      }
 
       function syncReducedMotionVideo(reduced) {
         if (!shotDemo) return;
@@ -1827,6 +1918,7 @@
       function selectShowcaseShot(shot) {
         if (shotDemo) {
           shotDemo.hidden = shot !== "demo";
+          if (demoSoundBtn) demoSoundBtn.hidden = shot !== "demo";
           if (shot === "demo") {
             if (!prefersReducedMotion.matches) shotDemo.play().catch(() => {});
           } else {

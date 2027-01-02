@@ -1,16 +1,16 @@
 WEBVTT
 
-00:00.000 --> 00:04.200
-Bridge for Telegram v2.7 — Your Antigravity workspace inside Telegram with zero servers and zero idle tokens.
+00:00.200 --> 00:04.100
+Bridge for Telegram — your Antigravity workspace with zero servers.
 
-00:04.200 --> 00:09.200
-Paste your BotFather token and tap one deep link to pair in 20 seconds, then manage routes and hooks in the live MCP App Dashboard.
+00:04.450 --> 00:08.900
+Pair your bot in 20 seconds, and manage everything from one live dashboard.
 
-00:09.200 --> 00:17.400
-Use /projects in #General to pick an Antigravity project and auto-spawn a 1:1 locked Forum Topic named after the bound chat.
+00:09.450 --> 00:16.250
+In Forum Hub mode, pick any Antigravity project in #General, send a task, and a locked topic spawns automatically.
 
-00:17.400 --> 00:24.400
-Generative UI <agent-embed> cards auto-render as 2x Retina PNGs at zero extra LLM calls, paired with a zero-server Mini App view.
+00:17.650 --> 00:24.000
+Rich visual cards render inline at retina quality, and open as sandboxed interactive mini apps in one tap.
 
-00:24.400 --> 00:30.000
-Talk in both directions with 48 kHz Opus voice bubbles and install in one command: agy plugin install github.com/zyr3x/antigravity-telegram-bridge.
+00:24.600 --> 00:28.800
+Crisp voice replies, zero idle tokens. Install in one command.
