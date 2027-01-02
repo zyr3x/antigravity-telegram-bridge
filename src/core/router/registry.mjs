@@ -13,6 +13,7 @@ export const BOT_COMMANDS = [
   { command: "leave", description: "Unsubscribe & detach from current conversation" },
   { command: "status", description: "Bridge status, active route & token savings" },
   { command: "bind", description: "Register this chat or forum topic as a route" },
+  { command: "sync_topics", description: "Rename forum topics to match bound Antigravity chats" },
   { command: "mute", description: "Mute auto-replies without leaving" },
   { command: "unmute", description: "Unmute auto-replies" },
   { command: "help", description: "Show commands" },

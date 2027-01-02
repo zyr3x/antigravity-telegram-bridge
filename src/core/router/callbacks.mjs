@@ -27,6 +27,13 @@ import {
 } from "../telegram-api.mjs";
 import { dispatchPromptToAgent } from "./dispatch.mjs";
 import {
+  getForumContext,
+  normalizeForumThreadId,
+  openConversationAsForumTopic,
+  sendTopicLockedNotice,
+  syncForumTopicNames,
+} from "./forum.mjs";
+import {
   VOICE_MODE_LABELS,
   deliverMenuScreen,
   ensureRoute,
@@ -47,8 +54,9 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
 
   const msg = cbq.message || {};
   const chatId = String(msg.chat?.id || fromId);
-  const threadId = msg.message_thread_id != null ? Number(msg.message_thread_id) : null;
+  const threadId = normalizeForumThreadId(msg);
   const route = msg.chat ? ensureRoute(dataDir, msg) : findRouteForTelegram(config, chatId, threadId);
+  const forum = getForumContext(loadConfig(dataDir), msg, route);
   const data = String(cbq.data || "");
 
   const editMessageId = msg.message_id || null;
@@ -58,11 +66,86 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
     return { handled: true };
   }
 
+  if (data === "act:hub_toggle") {
+    recordLocalCommandStat(dataDir);
+    let nextVal = true;
+    updateConfig(dataDir, (cfg) => {
+      nextVal = cfg.events.forumTopicHub === false;
+      cfg.events.forumTopicHub = nextVal;
+      return cfg;
+    });
+    const freshCfg = loadConfig(dataDir);
+    await answerCallbackQuery(config.botToken, {
+      callbackQueryId: cbq.id,
+      text: nextVal ? "Forum Topic Hub enabled (1 Topic = 1 Chat)" : "Forum Topic Hub disabled",
+    });
+    await sendStatusMessage(dataDir, freshCfg, chatId, threadId, route, {
+      editMessageId,
+      forum: getForumContext(freshCfg, msg, route),
+    });
+    return { handled: true, forumTopicHub: nextVal };
+  }
+
+  if (data === "act:sync_topics" || data === "act:rename_topic") {
+    recordLocalCommandStat(dataDir);
+    const sessions = await getMergedSessions(dataDir, 80);
+    const syncRes = await syncForumTopicNames(dataDir, loadConfig(dataDir), {
+      chatId,
+      groupTitle: forum.groupTitle,
+      sessions,
+      targetThreadId: data === "act:rename_topic" && forum.isSubTopic ? threadId : null,
+    });
+    const toastText =
+      syncRes.renamed.length > 0
+        ? `Renamed ${syncRes.renamed.length} topic(s)`
+        : syncRes.errors.length > 0
+          ? `Sync error: ${syncRes.errors[0].error.slice(0, 40)}`
+          : "All topic names already match";
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: toastText });
+    const summaryLines = [`🏷 <b>Topic Name Sync</b>`];
+    if (syncRes.renamed.length > 0) {
+      summaryLines.push(
+        `✅ Renamed <b>${syncRes.renamed.length}</b> topic(s):`,
+        ...syncRes.renamed.slice(0, 8).map((r) => `• #${r.threadId}: <i>${escapeHtml(r.from)}</i> → <b>${escapeHtml(r.to)}</b>`)
+      );
+    } else if (syncRes.unchanged.length > 0) {
+      summaryLines.push(`✅ All <b>${syncRes.unchanged.length}</b> bound topic(s) already match their chat titles.`);
+    } else {
+      summaryLines.push("ℹ️ No bound topics with known chat titles found.");
+    }
+    if (syncRes.errors.length > 0) {
+      summaryLines.push(`⚠️ <code>${escapeHtml(syncRes.errors[0].error.slice(0, 120))}</code>`);
+    }
+    await deliverMenuScreen(config.botToken, {
+      chatId,
+      threadId,
+      editMessageId,
+      text: summaryLines.join("\n"),
+      replyMarkup: buildInlineKeyboard([[{ text: "⬅️ Control Menu", callback_data: "act:menu" }]]),
+    });
+    return { handled: true, syncRes };
+  }
+
   if (data === "act:chats" || data.startsWith("chpg:")) {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Locked 1:1 — open chats from #General",
+      });
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        editMessageId,
+        action: "switch",
+      });
+      return { handled: true, topicLocked: true };
+    }
     const page = data.startsWith("chpg:") ? Number(data.slice(5)) || 0 : 0;
     await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
-    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, { page, editMessageId });
+    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, { page, editMessageId, forum });
     return { handled: true };
   }
 
@@ -108,12 +191,31 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
   if (data === "act:status" || data === "act:menu") {
     recordLocalCommandStat(dataDir);
     await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
-    await sendStatusMessage(dataDir, loadConfig(dataDir), chatId, threadId, route, { editMessageId });
+    const freshCfg = loadConfig(dataDir);
+    await sendStatusMessage(dataDir, freshCfg, chatId, threadId, route, {
+      editMessageId,
+      forum: getForumContext(freshCfg, msg, route),
+    });
     return { handled: true };
   }
 
   if (data === "act:leave") {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Topic locked 1:1 — use /mute instead",
+      });
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        editMessageId,
+        action: "leave",
+      });
+      return { handled: true, topicLocked: true };
+    }
     if (route) {
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
@@ -144,6 +246,42 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
 
   if (data === "act:new") {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Locked 1:1 — start new chats from #General",
+      });
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        editMessageId,
+        action: "new",
+      });
+      return { handled: true, topicLocked: true };
+    }
+    if (forum.enabled && forum.isGeneral) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Send your task in #General to spawn a new topic",
+      });
+      await deliverMenuScreen(config.botToken, {
+        chatId,
+        threadId,
+        editMessageId,
+        text:
+          "✨ <b>Start a New Topic Chat</b>\n\n" +
+          "Send your prompt right here in <b>#General</b> (or <code>/new Task title</code>) — I'll automatically create a dedicated Forum Topic named after it and start a fresh Antigravity conversation inside.",
+        replyMarkup: buildInlineKeyboard([
+          [
+            { text: "📋 Open Existing Chat", callback_data: "act:chats" },
+            { text: "⬅️ Back", callback_data: "act:menu" },
+          ],
+        ]),
+      });
+      return { handled: true };
+    }
     if (route) {
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);
@@ -192,10 +330,71 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
 
   if (data.startsWith("sw:")) {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Locked 1:1 — open chats from #General",
+      });
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        editMessageId,
+        action: "switch",
+      });
+      return { handled: true, topicLocked: true };
+    }
     const targetPrefix = data.slice(3);
     const sessions = await getMergedSessions(dataDir, 60);
     const match = sessions.find((s) => s.id.startsWith(targetPrefix));
     if (match && route) {
+      if (forum.enabled && forum.isGeneral) {
+        const opened = await openConversationAsForumTopic(dataDir, loadConfig(dataDir), {
+          chatId,
+          groupTitle: forum.groupTitle,
+          chatUsername: forum.chatUsername,
+          conversationId: match.id,
+          title: match.title,
+          model: route.model,
+          voiceMode: route.voiceMode,
+        });
+        if (!opened.ok) {
+          await answerCallbackQuery(config.botToken, {
+            callbackQueryId: cbq.id,
+            text: "Could not create topic",
+          });
+          await deliverMenuScreen(config.botToken, {
+            chatId,
+            threadId,
+            editMessageId,
+            text: `⚠️ Could not create topic for <b>${escapeHtml(match.title)}</b>:\n<code>${escapeHtml(opened.error)}</code>`,
+            replyMarkup: buildInlineKeyboard([[{ text: "📋 Back to Chats", callback_data: "act:chats" }]]),
+          });
+          return { handled: true, error: opened.error };
+        }
+        await answerCallbackQuery(config.botToken, {
+          callbackQueryId: cbq.id,
+          text: opened.reused ? `Already open: #${opened.topicName.slice(0, 28)}` : `Created #${opened.topicName.slice(0, 28)}`,
+        });
+        await deliverMenuScreen(config.botToken, {
+          chatId,
+          threadId,
+          editMessageId,
+          text: opened.reused
+            ? `📌 <b>#${escapeHtml(opened.topicName)}</b> is already open (<code>${match.id.slice(0, 8)}</code>).`
+            : `✨ Opened topic <b>#${escapeHtml(opened.topicName)}</b> (<code>${match.id.slice(0, 8)}</code>), locked 1:1.`,
+          replyMarkup: buildInlineKeyboard([
+            ...(opened.topicUrl ? [[{ text: `↗️ Open #${opened.topicName.slice(0, 28)}`, url: opened.topicUrl }]] : []),
+            [
+              { text: "📋 All Chats", callback_data: "act:chats" },
+              { text: "⬅️ Control Menu", callback_data: "act:menu" },
+            ],
+          ]),
+        });
+        return { handled: true, openedTopicId: opened.threadId, reused: opened.reused };
+      }
+
       let updatedRoute = route;
       updateConfig(dataDir, (cfg) => {
         const r = cfg.routes.find((item) => item.id === route.id);

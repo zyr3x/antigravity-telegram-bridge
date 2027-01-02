@@ -10,6 +10,7 @@ import {
   sendChatAction,
   sendMessage,
 } from "../telegram-api.mjs";
+import { createTopicRouteForNewChat, getForumContext, normalizeForumThreadId } from "./forum.mjs";
 import { TOKENS_SAVED_HOOK_EVENT, recordLocalCommandStat } from "./menus.mjs";
 
 export async function dispatchPromptToAgent(dataDir, config, route, msg, promptText, opts = {}) {
@@ -358,20 +359,69 @@ export async function handleInboundMessageDispatch(dataDir, config, update, msg,
 
   // Reply-to-Route: if replying to a prior bot message, route to THAT exact conversation!
   let effectiveRoute = route;
+  let replyMappedConv = false;
   const replyId = msg.reply_to_message?.message_id;
   if (replyId) {
     const state = loadState(dataDir);
     const mapped = state.messageMap[`${msg.chat.id}:${replyId}`];
     if (mapped?.conversationId) {
       effectiveRoute = { ...route, conversationId: mapped.conversationId };
+      replyMappedConv = true;
     }
   }
 
+  const freshCfg = loadConfig(dataDir);
+  const forum = getForumContext(freshCfg, msg, route);
+  const isVoiceInput =
+    attachment?.fileType === "voice" ||
+    attachment?.fileType === "audio" ||
+    attachment?.fileType === "video_note";
+
+  // Forum Topic Hub: sending a new message in #General auto-creates a dedicated Topic
+  // named after the prompt and launches a fresh 1:1 Antigravity conversation inside it!
+  if (forum.enabled && forum.isGeneral && route.mode === "interactive" && !replyMappedConv) {
+    const topicTitle = (finalText || attachment?.fileName || "New Antigravity Chat").split("\n")[0].slice(0, 64);
+    const created = await createTopicRouteForNewChat(dataDir, freshCfg, {
+      chatId: String(msg.chat.id),
+      groupTitle: forum.groupTitle,
+      chatUsername: forum.chatUsername,
+      topicTitle,
+      model: route.model,
+      voiceMode: route.voiceMode,
+    });
+    if (!created.ok) {
+      await sendMessage(freshCfg.botToken, {
+        chatId: msg.chat.id,
+        threadId: normalizeForumThreadId(msg),
+        replyToMessageId: msg.message_id || null,
+        text: `⚠️ Could not auto-create Forum Topic: <code>${escapeHtml(created.error)}</code>`,
+      });
+      return { ok: false, error: created.error };
+    }
+
+    await sendMessage(freshCfg.botToken, {
+      chatId: msg.chat.id,
+      threadId: normalizeForumThreadId(msg),
+      replyToMessageId: msg.message_id || null,
+      text: `✨ Opened topic <b>#${escapeHtml(created.topicName)}</b>`,
+      replyMarkup: created.topicUrl
+        ? buildInlineKeyboard([[{ text: `↗️ Open #${created.topicName.slice(0, 28)}`, url: created.topicUrl }]])
+        : null,
+    });
+
+    const dispatched = await dispatchPromptToAgent(
+      dataDir,
+      loadConfig(dataDir),
+      created.route,
+      { ...msg, message_id: null, message_thread_id: created.threadId },
+      prompt,
+      { customTitle: created.topicName, isVoiceInput }
+    );
+    return { ...dispatched, spawnedTopicId: created.threadId, topicName: created.topicName };
+  }
+
   // Dispatch to Antigravity conversation (0 polling tokens!)
-  return dispatchPromptToAgent(dataDir, loadConfig(dataDir), effectiveRoute, msg, prompt, {
-    isVoiceInput:
-      attachment?.fileType === "voice" ||
-      attachment?.fileType === "audio" ||
-      attachment?.fileType === "video_note",
+  return dispatchPromptToAgent(dataDir, freshCfg, effectiveRoute, msg, prompt, {
+    isVoiceInput,
   });
 }

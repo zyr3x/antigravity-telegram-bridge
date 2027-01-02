@@ -15,6 +15,14 @@ import {
 import { buildInlineKeyboard, sendMessage, setMyCommands } from "../telegram-api.mjs";
 import { dispatchPromptToAgent } from "./dispatch.mjs";
 import {
+  createTopicRouteForNewChat,
+  getForumContext,
+  normalizeForumThreadId,
+  openConversationAsForumTopic,
+  sendTopicLockedNotice,
+  syncForumTopicNames,
+} from "./forum.mjs";
+import {
   VOICE_MODE_LABELS,
   deriveRouteLabel,
   getMergedSessions,
@@ -127,7 +135,8 @@ export async function handlePairing(dataDir, config, msg, candidateCode) {
 
 export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
   const chatId = String(msg.chat.id);
-  const threadId = msg.message_thread_id != null ? Number(msg.message_thread_id) : null;
+  const threadId = normalizeForumThreadId(msg);
+  const forum = getForumContext(config, msg, route);
   const cmd = String(parsed.cmd || "").toLowerCase();
   const arg = parsed.arg ?? parsed.args ?? "";
 
@@ -175,7 +184,7 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
 
   if (cmd === "status" || cmd === "menu") {
     recordLocalCommandStat(dataDir);
-    await sendStatusMessage(dataDir, config, chatId, threadId, route);
+    await sendStatusMessage(dataDir, config, chatId, threadId, route, { forum });
     return { handled: true, localCommand: cmd };
   }
 
@@ -227,12 +236,32 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
 
   if (cmd === "chats" || cmd === "sessions" || cmd === "join") {
     recordLocalCommandStat(dataDir);
-    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route);
+    if (forum.enabled && forum.isSubTopic) {
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        action: "switch",
+      });
+      return { handled: true, localCommand: cmd, topicLocked: true };
+    }
+    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, { forum });
     return { handled: true, localCommand: cmd };
   }
 
   if (cmd === "leave" || cmd === "detach" || cmd === "unsubscribe") {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        action: "leave",
+      });
+      return { handled: true, localCommand: cmd, topicLocked: true };
+    }
     const prevId = route.conversationId;
     updateConfig(dataDir, (cfg) => {
       const target = cfg.routes.find((r) => r.id === route.id);
@@ -256,6 +285,45 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       ]),
     });
     return { handled: true, localCommand: cmd };
+  }
+
+  if (cmd === "sync_topics") {
+    recordLocalCommandStat(dataDir);
+    if (!forum.isForum) {
+      await sendMessage(config.botToken, {
+        chatId,
+        threadId,
+        text: "ℹ️ <code>/sync_topics</code> works inside Telegram Forum Supergroups with Topics enabled.",
+      });
+      return { handled: true, localCommand: cmd };
+    }
+    const sessions = await getMergedSessions(dataDir, 80);
+    const syncRes = await syncForumTopicNames(dataDir, config, {
+      chatId,
+      groupTitle: forum.groupTitle,
+      sessions,
+      targetThreadId: forum.isSubTopic ? threadId : null,
+    });
+    const summaryLines = [`🏷 <b>Topic Name Sync</b>`];
+    if (syncRes.renamed.length > 0) {
+      summaryLines.push(
+        `✅ Renamed <b>${syncRes.renamed.length}</b> topic(s):`,
+        ...syncRes.renamed.slice(0, 8).map((r) => `• #${r.threadId}: <i>${escapeHtml(r.from)}</i> → <b>${escapeHtml(r.to)}</b>`)
+      );
+    } else if (syncRes.unchanged.length > 0) {
+      summaryLines.push(`✅ All <b>${syncRes.unchanged.length}</b> bound topic(s) already match their Antigravity chat titles.`);
+    } else {
+      summaryLines.push("ℹ️ No bound topics with known chat titles found to rename.");
+    }
+    if (syncRes.errors.length > 0) {
+      summaryLines.push(`⚠️ ${syncRes.errors.length} error(s): <code>${escapeHtml(syncRes.errors[0].error.slice(0, 120))}</code>`);
+    }
+    await sendMessage(config.botToken, {
+      chatId,
+      threadId,
+      text: summaryLines.join("\n"),
+    });
+    return { handled: true, localCommand: cmd, syncRes };
   }
 
   if (cmd === "bind") {
@@ -328,6 +396,16 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
 
   if (cmd === "switch") {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        action: "switch",
+      });
+      return { handled: true, localCommand: cmd, topicLocked: true };
+    }
     const sessions = await getMergedSessions(dataDir);
     let target = null;
     if (/^\d+$/.test(arg)) {
@@ -336,8 +414,38 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       target = sessions.find((s) => s.id.startsWith(arg)) || null;
     }
     if (!target) {
-      await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route);
+      await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, { forum });
       return { handled: true, localCommand: cmd };
+    }
+    if (forum.enabled && forum.isGeneral) {
+      const opened = await openConversationAsForumTopic(dataDir, config, {
+        chatId,
+        groupTitle: forum.groupTitle,
+        chatUsername: forum.chatUsername,
+        conversationId: target.id,
+        title: target.title,
+        model: route.model,
+        voiceMode: route.voiceMode,
+      });
+      if (!opened.ok) {
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text: `⚠️ Could not open topic: <code>${escapeHtml(opened.error)}</code>`,
+        });
+        return { handled: true, localCommand: cmd, error: opened.error };
+      }
+      await sendMessage(config.botToken, {
+        chatId,
+        threadId,
+        text: opened.reused
+          ? `📌 Already open in topic <b>#${escapeHtml(opened.topicName)}</b> (<code>${target.id.slice(0, 8)}</code>).`
+          : `✨ Opened topic <b>#${escapeHtml(opened.topicName)}</b> (<code>${target.id.slice(0, 8)}</code>).`,
+        replyMarkup: opened.topicUrl
+          ? buildInlineKeyboard([[{ text: `↗️ Open #${opened.topicName.slice(0, 28)}`, url: opened.topicUrl }]])
+          : null,
+      });
+      return { handled: true, localCommand: cmd, openedTopicId: opened.threadId, reused: opened.reused };
     }
     updateConfig(dataDir, (cfg) => {
       const r = cfg.routes.find((item) => item.id === route.id);
@@ -357,6 +465,63 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
 
   if (cmd === "new") {
     recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        action: "new",
+      });
+      return { handled: true, localCommand: cmd, topicLocked: true };
+    }
+    if (forum.enabled && forum.isGeneral) {
+      if (!arg) {
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text:
+            "✨ <b>Forum Topic Hub (#General)</b>\n" +
+            "Send your prompt right here (or run <code>/new Task title</code>) — I'll automatically create a dedicated Forum Topic named after it and start a fresh Antigravity conversation inside.",
+          replyMarkup: buildInlineKeyboard([[{ text: "📋 Open Existing Chat as Topic", callback_data: "act:chats" }]]),
+        });
+        return { handled: true, localCommand: cmd };
+      }
+      const created = await createTopicRouteForNewChat(dataDir, config, {
+        chatId,
+        groupTitle: forum.groupTitle,
+        chatUsername: forum.chatUsername,
+        topicTitle: arg.slice(0, 64),
+        model: route.model,
+        voiceMode: route.voiceMode,
+      });
+      if (!created.ok) {
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text: `⚠️ Could not create topic: <code>${escapeHtml(created.error)}</code>`,
+        });
+        return { handled: true, localCommand: cmd, error: created.error };
+      }
+      await sendMessage(config.botToken, {
+        chatId,
+        threadId,
+        replyToMessageId: msg.message_id || null,
+        text: `✨ Created topic <b>#${escapeHtml(created.topicName)}</b> — starting Antigravity chat inside.`,
+        replyMarkup: created.topicUrl
+          ? buildInlineKeyboard([[{ text: `↗️ Open #${created.topicName.slice(0, 28)}`, url: created.topicUrl }]])
+          : null,
+      });
+      await dispatchPromptToAgent(
+        dataDir,
+        loadConfig(dataDir),
+        created.route,
+        { ...msg, message_id: null, message_thread_id: created.threadId },
+        arg,
+        { customTitle: created.topicName }
+      );
+      return { handled: true, localCommand: cmd, createdTopicId: created.threadId };
+    }
     // Detach current conversation; if inline prompt provided, fall through to create immediately
     updateConfig(dataDir, (cfg) => {
       const r = cfg.routes.find((item) => item.id === route.id);

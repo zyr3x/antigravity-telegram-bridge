@@ -55,6 +55,7 @@ export interface BridgeEventsConfig {
   errorAlerts: boolean;
   smartActionButtons: boolean;
   paginatedReplies: boolean;
+  forumTopicHub: boolean;
   agentEmbedMode: AgentEmbedMode;
   agentEmbedTheme: AgentEmbedTheme;
   voiceReplyOnVoice: boolean;

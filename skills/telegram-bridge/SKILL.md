@@ -61,11 +61,15 @@ from the **Plugins** sidebar or side panel).
   - `"cards"` — `items: [{ title, body, badge, group }]` with group filter chips
   - `"form"` — `fields: [{ name, label, type, options, default }]` for 1-tap multi-field user input back into the conversation
   - `"html"` — `htmlPath: "/path/to/card.html"` (or `data: { html }`) for custom Antigravity Generative UI Tailwind cards & interactive widgets (rendered as inline Retina PNG + sandboxed Mini App)
-- **Multi-chat / Forum Topics**:
-  Call `telegram_routes` (`list` / `bind` / `create_topic`) or `open_dashboard`
-  (tab `"routes"`). Routes support three modes: `interactive` (2-way),
-  `capture_only` (0-token mobile intake to Side Panel Inbox), and
-  `notifications_only` (1-way team/CI alert channel).
+- **Multi-chat / Forum Topics (Forum Topic Hub — 1 Topic = 1 Chat)**:
+  In Telegram Forum Supergroups, `#General` acts as the zero-token Topic Hub:
+  `/chats`, `/new`, or sending a prompt in `#General` automatically creates a
+  dedicated Forum Topic named after the bound Antigravity conversation (or
+  jumps straight to an already-open topic), while sub-topics stay locked 1:1
+  so chats cannot be overwritten inside a sub-topic. Use `/sync_topics` to
+  rename existing topics to match their bound chat titles. Call `telegram_routes`
+  (`list` / `bind` / `create_topic`) or `open_dashboard` (tab `"routes"`) to
+  manage routes (`interactive`, `capture_only`, `notifications_only`).
 - **Human-in-the-loop approvals**:
   Call `telegram_ask` with concise `question` and 2–6 short `options`.
 - **Voice & audio messages (incoming & outgoing TTS)**:

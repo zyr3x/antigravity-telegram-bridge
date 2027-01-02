@@ -60,7 +60,8 @@ Telegram Bot API (api.telegram.org)
 | --- | --- | --- | --- |
 | `src/core/router.mjs` | 148 | Backwards-compatible facade orchestrating updates (callbacks → pairing → bot/admin gate → middleware → forms → commands → dispatch) | `processTelegramUpdate`, re-exports all `registry.mjs` APIs |
 | `src/core/router/registry.mjs` | 141 | Built-in `BOT_COMMANDS` + zero-token custom slash-command & update-middleware extension registry | `BOT_COMMANDS`, `registerRouterCommand`, `unregisterRouterCommand`, `getRegisteredCommand`, `getAllBotCommands`, `registerUpdateMiddleware`, `unregisterUpdateMiddleware`, `getRegisteredMiddlewares`, `clearRouterExtensions` |
-| `src/core/router/menus.mjs` | 352 | In-place paginated `/chats`, `/model`, `/voice`, `/status` screens and route/session helpers | `extractCommand`, `ensureRoute`, `deliverMenuScreen`, `sendChatsPicker`, `sendModelsPicker`, `sendVoiceSettingsPicker`, `sendStatusMessage` |
+| `src/core/router/forum.mjs` | 380 | Forum Topic Hub mode (`#General` auto-spawn topics named after bound chats, `threadId=1` normalization, 1:1 locked sub-topics, `editForumTopic` title sync) | `normalizeForumThreadId`, `getForumContext`, `openConversationAsForumTopic`, `createTopicRouteForNewChat`, `syncForumTopicNames`, `sendTopicLockedNotice` |
+| `src/core/router/menus.mjs` | 470 | In-place paginated `/chats`, `/model`, `/voice`, `/status` screens (plus Forum Hub `#General` & locked sub-topic menus) | `extractCommand`, `ensureRoute`, `deliverMenuScreen`, `sendChatsPicker`, `sendModelsPicker`, `sendVoiceSettingsPicker`, `sendStatusMessage` |
 | `src/core/router/commands.mjs` | 401 | 1-tap pairing, built-in local slash commands, and custom SDK command execution | `handlePairing`, `handleLocalCommand` |
 | `src/core/router/callbacks.mjs` | 496 | Inline keyboard callbacks (`act:*`, `chpg:*`, `mdpg:*`, `vc:*`, `sw:*`, `md:*`, `sui:*`, `ask:*`) | `handleCallbackQuery` |
 | `src/core/router/dispatch.mjs` | 377 | Rich media extraction (`video_note`, albums, stickers, GPS, contacts, polls, `>20 MB`), Reply-to-Route, inbox capture & agent prompt dispatch | `dispatchPromptToAgent`, `handleInboundMessageDispatch` |
@@ -109,6 +110,7 @@ Telegram Bot API (api.telegram.org)
 | `tests/core.test.mjs` (1108 L) | 15 core/integration tests (formatter, store, transcript, hooks, MCP stdio, router, sidecar, security, agentapi, menus, voice/TTS, smart-ui, rich media) |
 | `tests/sdk.test.mjs` (507 L) | 5 SDK & extension tests (`createTelegramBridge`, `isBlockedMediaPath`, `ui()` DM/group/standalone fallback, custom commands & middlewares, `.d.ts` & `package.json` export parity) |
 | `tests/embed.test.mjs` (335 L) | 6 `<agent-embed>` tests (code-block-safe extraction, security/extension/size guards, theme wrap & `#p=` roundtrip, live Chromium Retina PNG render, `Stop` hook delivery modes, SDK `ui(kind='html')`) |
+| `tests/forum-hub.test.mjs` (340 L) | 4 Forum Topic Hub tests (`threadId=1` normalization, `#General` auto-spawn & jump reuse, sub-topic 1:1 lock, `/sync_topics` rename, direct `#General` prompt spawn) |
 | `.github/workflows/{validate,release}.yml` | CI bundle-parity + test gate and automated GitHub Release publisher on `v*` tags |
 
 - **Runtime Data (`PLUGIN_DATA`):** `config.json` (`0600`), `state.json` (`0600`), `events.jsonl` (`0600`), `poller.lock.json` (`0600`), `uploads/`.

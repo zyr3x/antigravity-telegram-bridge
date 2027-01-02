@@ -32,3 +32,4 @@ Central graph index for architectural decisions, verified gotchas, and shipped f
 - [[README|Feature Notes Index & Template]] — Concise "what shipped" records for completed `FR-XXX` blueprints
 - [[FR-001-modular-architecture-and-sdk]] — Modular submodule refactor (`router/`, `mcp/`, `ui/`) + zero-dependency typed SDK (`src/sdk/`)
 - [[FR-002-agent-embed-generative-ui]] — Zero-token `<agent-embed>` Generative UI cards (inline Retina PNG + sandboxed Mini App + `telegram_ui(kind="html")`)
+- [[FR-003-forum-topic-hub]] — Forum Topic Hub (`#General` auto-spawns topics named after bound chats, 1:1 locked sub-topics, `/sync_topics`)

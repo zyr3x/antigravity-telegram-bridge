@@ -56,6 +56,12 @@ export function renderEventsConfig(ctx) {
         (v) => savePatch({ events: { paginatedReplies: v } })
       ),
       makeToggle(
+        "Forum Topic Hub (1 Topic = 1 Chat from #General)",
+        "Opening or creating a chat from #General auto-spawns a dedicated Forum Topic named after the chat; sub-topics stay strictly locked 1:1.",
+        ev.forumTopicHub !== false,
+        (v) => savePatch({ events: { forumTopicHub: v } })
+      ),
+      makeToggle(
         "Accept incoming voice & audio messages",
         "Downloads and normalizes Telegram voice notes (.ogg Opus) for native AI audio listening; turn off for text-only intake.",
         ev.acceptIncomingVoice !== false,

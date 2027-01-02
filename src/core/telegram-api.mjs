@@ -227,6 +227,19 @@ export async function createForumTopic(token, { chatId, name, iconColor = null }
   return telegramRequest(token, "createForumTopic", payload);
 }
 
+export async function editForumTopic(token, { chatId, threadId, name }) {
+  const payload = {
+    chat_id: chatId,
+    message_thread_id: Number(threadId),
+    name: String(name).slice(0, 128),
+  };
+  const res = await telegramRequest(token, "editForumTopic", payload);
+  if (!res.ok && /topic_not_modified|not modified/i.test(res.error || "")) {
+    return { ok: true, unchanged: true };
+  }
+  return res;
+}
+
 const MEDIA_ENDPOINTS = {
   photo: { method: "sendPhoto", field: "photo", mime: "image/png" },
   voice: { method: "sendVoice", field: "voice", mime: "audio/ogg" },

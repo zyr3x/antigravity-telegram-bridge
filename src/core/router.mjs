@@ -5,6 +5,7 @@ import { sendMessage } from "./telegram-api.mjs";
 import { handleCallbackQuery } from "./router/callbacks.mjs";
 import { handleLocalCommand, handlePairing } from "./router/commands.mjs";
 import { dispatchPromptToAgent, handleInboundMessageDispatch } from "./router/dispatch.mjs";
+import { normalizeForumThreadId } from "./router/forum.mjs";
 import { ensureRoute, extractCommand } from "./router/menus.mjs";
 import { getRegisteredMiddlewares } from "./router/registry.mjs";
 
@@ -117,7 +118,7 @@ export async function processTelegramUpdate(dataDir, update) {
   // 3. Ensure route exists (auto-discovers DM, groups, and Forum Topics!)
   const route = ensureRoute(dataDir, msg);
   const chatId = String(msg.chat.id);
-  const threadId = msg.message_thread_id != null ? Number(msg.message_thread_id) : null;
+  const threadId = normalizeForumThreadId(msg);
 
   // 3a. Run registered update middlewares (strictly after bot-sender check & admin auth)
   const middlewares = getRegisteredMiddlewares();
