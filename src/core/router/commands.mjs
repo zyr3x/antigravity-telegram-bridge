@@ -267,7 +267,7 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
         });
         return { handled: true, localCommand: cmd, projectId: "" };
       }
-      const projects = await getMergedProjects(dataDir, 80);
+      const projects = await getMergedProjects(dataDir);
       let picked = null;
       if (/^\d+$/.test(norm)) {
         picked = projects[Number(norm) - 1] || null;

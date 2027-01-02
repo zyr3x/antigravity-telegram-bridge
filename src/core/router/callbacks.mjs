@@ -182,7 +182,7 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
       return { handled: true, projectId: "" };
     }
 
-    const projects = await getMergedProjects(dataDir, 80);
+    const projects = await getMergedProjects(dataDir);
     const match = projects.find((p) => p.id.startsWith(prefix));
     if (!match) {
       await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Project not found" });
@@ -243,7 +243,7 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
       return { handled: true, topicLocked: true };
     }
     const [, projPrefix, pageRaw] = data.split(":");
-    const projects = await getMergedProjects(dataDir, 80);
+    const projects = await getMergedProjects(dataDir);
     const match = projects.find((p) => p.id.startsWith(projPrefix || ""));
     await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
     await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, {

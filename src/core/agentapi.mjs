@@ -184,21 +184,40 @@ async function callConversationService(method, body = {}) {
   }
 }
 
-export async function listAntigravityConversations({ pageSize = 25 } = {}) {
-  const res = await callConversationService("ListConversations", {
-    pageSize,
-    includeArchived: false,
-  });
-  if (!res.ok) return [];
-  const items = Array.isArray(res.data?.conversations) ? res.data.conversations : [];
-  return items.map((c) => ({
-    id: c.id,
-    title: c.annotations?.title || c.state?.summary || `Conversation ${String(c.id).slice(0, 8)}`,
-    runState: c.state?.runState || "RUN_STATE_IDLE",
-    updateTime: c.state?.updateTime || c.metadata?.createTime || null,
-    projectId: c.metadata?.projectId || null,
-    tags: [...new Set([...(c.metadata?.tags || []), ...(c.annotations?.tags || [])])],
-  }));
+export async function listAntigravityConversations({
+  pageSize = 25,
+  maxPages = 1,
+  includeArchived = false,
+  projectId = "",
+} = {}) {
+  const safePageSize = Math.max(1, Math.min(100, Number(pageSize) || 25));
+  const safeMaxPages = Math.max(1, Math.min(10, Number(maxPages) || 1));
+  const all = [];
+  let pageToken = "";
+
+  for (let page = 0; page < safeMaxPages; page++) {
+    const body = { pageSize: safePageSize, includeArchived: Boolean(includeArchived) };
+    if (projectId) body.projectId = String(projectId);
+    if (pageToken) body.pageToken = pageToken;
+    const res = await callConversationService("ListConversations", body);
+    if (!res.ok) break;
+    const items = Array.isArray(res.data?.conversations) ? res.data.conversations : [];
+    for (const c of items) {
+      all.push({
+        id: c.id,
+        title: c.annotations?.title || c.state?.summary || `Conversation ${String(c.id).slice(0, 8)}`,
+        runState: c.state?.runState || "RUN_STATE_IDLE",
+        updateTime: c.state?.updateTime || c.metadata?.createTime || null,
+        projectId: c.metadata?.projectId || null,
+        archived: Boolean(c.annotations?.archived),
+        tags: [...new Set([...(c.metadata?.tags || []), ...(c.annotations?.tags || [])])],
+      });
+    }
+    pageToken = typeof res.data?.nextPageToken === "string" ? res.data.nextPageToken : "";
+    if (!pageToken || items.length === 0) break;
+  }
+
+  return all;
 }
 
 export async function createAntigravityConversation({ prompt, title = "", model = "inherit", projectId = null }) {

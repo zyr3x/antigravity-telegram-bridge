@@ -107,12 +107,13 @@ export function ensureRoute(dataDir, msg) {
   return route;
 }
 
-export async function getMergedSessions(dataDir, maxLimit = 60) {
+export async function getMergedSessions(dataDir, maxLimit = 60, { projectId = "" } = {}) {
   const state = loadState(dataDir);
   const byId = new Map();
 
   for (const s of Object.values(state.sessions || {})) {
     if (!s?.id) continue;
+    if (projectId && s.projectId && s.projectId !== projectId) continue;
     byId.set(s.id, {
       id: s.id,
       title: s.title || path.basename(s.cwd || "") || `Session ${s.id.slice(0, 8)}`,
@@ -125,7 +126,11 @@ export async function getMergedSessions(dataDir, maxLimit = 60) {
   }
 
   // Merge live Antigravity conversations when ConversationService is reachable
-  const live = await listAntigravityConversations({ pageSize: maxLimit });
+  const live = await listAntigravityConversations({
+    pageSize: Math.min(100, maxLimit),
+    maxPages: projectId ? 2 : 1,
+    projectId: projectId || "",
+  });
   for (const c of live) {
     const prev = byId.get(c.id) || {};
     byId.set(c.id, {
@@ -139,20 +144,52 @@ export async function getMergedSessions(dataDir, maxLimit = 60) {
     });
   }
 
-  return Array.from(byId.values())
+  let list = Array.from(byId.values());
+  if (projectId) {
+    list = list.filter((s) => s.projectId === projectId);
+  }
+  return list
     .sort((a, b) => String(b.lastActiveAt).localeCompare(String(a.lastActiveAt)))
     .slice(0, maxLimit);
 }
 
 /**
- * Discovers Antigravity projects by joining ConversationService `metadata.projectId`
- * with `SessionStart`-recorded workspace `cwd` folder names.
+ * Discovers Antigravity projects across all paginated ConversationService pages
+ * (including archived conversations) joined with `SessionStart`-recorded workspace `cwd` names.
  */
-export async function getMergedProjects(dataDir, maxLimit = 80) {
-  const sessions = await getMergedSessions(dataDir, maxLimit);
-  const byProj = new Map();
+export async function getMergedProjects(dataDir, maxPages = 5) {
+  const state = loadState(dataDir);
+  const byId = new Map();
 
-  for (const s of sessions) {
+  for (const s of Object.values(state.sessions || {})) {
+    if (!s?.id) continue;
+    byId.set(s.id, {
+      id: s.id,
+      title: s.title || path.basename(s.cwd || "") || `Session ${s.id.slice(0, 8)}`,
+      cwd: s.cwd || "",
+      projectId: s.projectId || "",
+      lastActiveAt: s.lastActiveAt || "",
+    });
+  }
+
+  const live = await listAntigravityConversations({
+    pageSize: 100,
+    maxPages,
+    includeArchived: true,
+  });
+  for (const c of live) {
+    const prev = byId.get(c.id) || {};
+    byId.set(c.id, {
+      id: c.id,
+      title: c.title || prev.title || `Session ${c.id.slice(0, 8)}`,
+      cwd: prev.cwd || "",
+      projectId: c.projectId || prev.projectId || "",
+      lastActiveAt: c.updateTime || prev.lastActiveAt || "",
+    });
+  }
+
+  const byProj = new Map();
+  for (const s of byId.values()) {
     const pid = String(s.projectId || "").trim();
     if (!pid) continue;
     const prev = byProj.get(pid) || {
@@ -169,15 +206,38 @@ export async function getMergedProjects(dataDir, maxLimit = 80) {
     if (String(s.lastActiveAt || "").localeCompare(String(prev.lastActiveAt || "")) > 0) {
       prev.lastActiveAt = s.lastActiveAt || prev.lastActiveAt;
       if (s.cwd) prev.cwd = s.cwd;
+      if (s.title) prev.sampleTitle = s.title;
     }
     byProj.set(pid, prev);
   }
 
-  return Array.from(byProj.values())
+  const rawList = Array.from(byProj.values()).map((p) => {
+    const folderName = p.cwd ? path.basename(p.cwd) : "";
+    const baseName = folderName || p.sampleTitle?.slice(0, 32) || `Project ${p.id.slice(0, 8)}`;
+    return { ...p, baseName };
+  });
+
+  // Disambiguate duplicate folder names (e.g. multiple projects rooted in the same dir)
+  const nameCounts = new Map();
+  for (const p of rawList) {
+    nameCounts.set(p.baseName, (nameCounts.get(p.baseName) || 0) + 1);
+  }
+
+  return rawList
     .map((p) => {
-      const folderName = p.cwd ? path.basename(p.cwd) : "";
-      const name = folderName || p.sampleTitle?.slice(0, 32) || `Project ${p.id.slice(0, 8)}`;
-      return { ...p, name };
+      const dup = (nameCounts.get(p.baseName) || 0) > 1;
+      const suffix = p.sampleTitle && p.sampleTitle !== p.baseName
+        ? p.sampleTitle.slice(0, 18)
+        : p.id.slice(0, 6);
+      const name = dup ? `${p.baseName} · ${suffix}` : p.baseName;
+      return {
+        id: p.id,
+        name,
+        cwd: p.cwd,
+        chatCount: p.chatCount,
+        lastActiveAt: p.lastActiveAt,
+        sampleTitle: p.sampleTitle,
+      };
     })
     .sort((a, b) => String(b.lastActiveAt).localeCompare(String(a.lastActiveAt)));
 }
@@ -206,7 +266,7 @@ export function recordLocalCommandStat(dataDir) {
 export async function sendProjectsPicker(dataDir, config, chatId, threadId, route, opts = {}) {
   const { page = 0, editMessageId = null, forum = null } = opts;
   const forumCtx = forum || getForumContext(config, null, route || { chatId, threadId });
-  const projects = await getMergedProjects(dataDir, 80);
+  const projects = await getMergedProjects(dataDir);
 
   if (projects.length === 0) {
     await deliverMenuScreen(config.botToken, {
@@ -277,13 +337,11 @@ export async function sendChatsPicker(dataDir, token, chatId, threadId, currentR
   const forumCtx = forum || getForumContext(cfg, null, currentRoute || { chatId, threadId });
   const isForumGeneralHub = Boolean(forumCtx.enabled && forumCtx.isGeneral);
 
-  const allSessions = await getMergedSessions(dataDir, 80);
-  const projects = await getMergedProjects(dataDir, 80);
-  const projNameById = new Map(projects.map((p) => [p.id, p.name]));
-
   const sessions = projectId
-    ? allSessions.filter((s) => s.projectId === projectId)
-    : allSessions.slice(0, 60);
+    ? await getMergedSessions(dataDir, 60, { projectId })
+    : await getMergedSessions(dataDir, 60);
+  const projects = await getMergedProjects(dataDir);
+  const projNameById = new Map(projects.map((p) => [p.id, p.name]));
 
   if (sessions.length === 0) {
     await deliverMenuScreen(token, {

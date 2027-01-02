@@ -453,7 +453,7 @@ async function waitForDevToolsPort(proc, timeoutMs) {
 
     const onData = (chunk) => {
       stderrBuf += chunk.toString("utf8");
-      const m = stderrBuf.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:(\d+)\/[^\s]+)/);
+      const m = stderrBuf.match(/DevTools listening on (ws:\/\/(?:\[::1\]|127\.0\.0\.1|localhost):(\d+)\/[^\s]+)/);
       if (m) {
         cleanup();
         resolve({ wsUrl: m[1], port: Number(m[2]) });
@@ -500,11 +500,16 @@ async function renderViaCdp({ browserPath, wrappedHtml, width, deviceScaleFactor
   let ws = null;
   try {
     const { port } = await waitForDevToolsPort(proc, Math.min(6000, timeoutMs));
-    const listRes = await fetch(`http://127.0.0.1:${port}/json/list`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    const targets = await listRes.json();
-    const pageTarget = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl) || targets[0];
+    let pageTarget = null;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const listRes = await fetch(`http://127.0.0.1:${port}/json/list`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      const targets = await listRes.json();
+      pageTarget = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl) || targets[0] || null;
+      if (pageTarget?.webSocketDebuggerUrl) break;
+      await new Promise((r) => setTimeout(r, 60));
+    }
     if (!pageTarget?.webSocketDebuggerUrl) {
       throw new Error("No page target exposed by headless browser");
     }
@@ -721,9 +726,10 @@ export async function renderHtmlToPng(
 
   const wrappedHtml = wrapAntigravityHtml(html, { theme, inlineTailwindJs, forIframe: false });
   const runId = crypto.randomBytes(6).toString("hex");
-  const tmpProfileDir = path.join(os.tmpdir(), `tg-embed-prof-${runId}`);
+  const cdpProfileDir = path.join(os.tmpdir(), `tg-embed-cdp-${runId}`);
+  const cliProfileDir = path.join(os.tmpdir(), `tg-embed-cli-${runId}`);
   const outPath = path.join(os.tmpdir(), `tg-embed-${runId}.png`);
-  fs.mkdirSync(tmpProfileDir, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(cdpProfileDir, { recursive: true, mode: 0o700 });
 
   try {
     if (typeof WebSocket === "function") {
@@ -735,12 +741,13 @@ export async function renderHtmlToPng(
           deviceScaleFactor,
           timeoutMs,
           outPath,
-          tmpProfileDir,
+          tmpProfileDir: cdpProfileDir,
         });
       } catch {
-        // Fall back to headless CLI screenshot if CDP socket fails
+        // Fall back to headless CLI screenshot with an isolated profile dir (avoids SingletonLock)
       }
     }
+    fs.mkdirSync(cliProfileDir, { recursive: true, mode: 0o700 });
     return await renderViaCliFallback({
       browserPath: browser,
       wrappedHtml,
@@ -748,13 +755,14 @@ export async function renderHtmlToPng(
       deviceScaleFactor,
       timeoutMs,
       outPath,
-      tmpProfileDir,
+      tmpProfileDir: cliProfileDir,
     });
   } catch (err) {
     fs.rmSync(outPath, { force: true });
     return { ok: false, error: err?.message || String(err) };
   } finally {
-    fs.rmSync(tmpProfileDir, { recursive: true, force: true });
+    fs.rmSync(cdpProfileDir, { recursive: true, force: true });
+    fs.rmSync(cliProfileDir, { recursive: true, force: true });
   }
 }
 
