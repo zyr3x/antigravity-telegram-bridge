@@ -11,9 +11,12 @@ const execFileAsync = promisify(execFile);
 
 export const MAX_EMBED_HTML_BYTES = 262_144; // 256 KB cap for inline HTML artifacts
 export const MAX_EMBEDS_PER_TURN = 5;
+export const MAX_IMAGES_PER_TURN = 4;
 export const ANTIGRAVITY_TAILWIND_URL = "https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js";
 
 const ALLOWED_HTML_EXTS = new Set([".html", ".htm"]);
+const ALLOWED_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+const MD_LOCAL_IMAGE_RE = /(!?)\[([^\]]*)\]\(([^)\s]+)\)/g;
 
 const TAILWIND_SCRIPT_RE =
   /<script\b[^>]*\bsrc\s*=\s*["']https:\/\/www\.gstatic\.com\/antigravity\/web\/dev\/tailwindcss\.min\.js["'][^>]*>\s*<\/script>/gi;
@@ -134,11 +137,14 @@ function parseSrcAttr(attrs) {
  * Rejects non-local protocols (http/https/data/javascript) so embeds cannot trigger SSRF.
  */
 export function resolveEmbedFilePath(src) {
-  const raw = String(src || "").trim();
+  let raw = String(src || "").trim();
   if (!raw) return null;
   if (/^file:\/\//i.test(raw)) {
     try {
-      return fileURLToPath(raw);
+      const u = new URL(raw);
+      u.hash = "";
+      u.search = "";
+      return fileURLToPath(u);
     } catch {
       return null;
     }
@@ -147,7 +153,75 @@ export function resolveEmbedFilePath(src) {
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) && !/^[a-zA-Z]:[\\/]/.test(raw)) {
     return null;
   }
+  raw = raw.split("#")[0].split("?")[0];
   return path.resolve(raw);
+}
+
+/**
+ * Extracts local screenshot/image references from assistant Markdown — supporting both
+ * standard Markdown images (`![caption](/path/shot.png)`) and Antigravity clickable file links
+ * (`[shot.png](file:///path/shot.png)`) — while skipping code blocks, inline code, and URLs.
+ */
+export function extractLocalImageRefs(markdown) {
+  const input = String(markdown || "");
+  if (!input || !/\.(?:png|jpe?g|webp|gif)\b/i.test(input)) {
+    return [];
+  }
+
+  let masked = input.replace(/```[\s\S]*?```/g, " ");
+  masked = masked.replace(/`[^`\n]+`/g, " ");
+
+  const seen = new Set();
+  const refs = [];
+  let m;
+  MD_LOCAL_IMAGE_RE.lastIndex = 0;
+  while ((m = MD_LOCAL_IMAGE_RE.exec(masked)) !== null) {
+    const isMarkdownImage = m[1] === "!";
+    const label = String(m[2] || "").trim();
+    const rawTarget = String(m[3] || "").trim().replace(/^<|>$/g, "");
+    // Require explicit file:// URI or absolute local path to avoid matching relative repo docs links
+    if (!/^(?:file:\/\/|\/|[a-zA-Z]:[\\/])/i.test(rawTarget)) continue;
+    const filePath = resolveEmbedFilePath(rawTarget);
+    if (!filePath) continue;
+    const ext = path.extname(filePath).toLowerCase();
+    if (!ALLOWED_IMAGE_EXTS.has(ext)) continue;
+    if (seen.has(filePath)) continue;
+    seen.add(filePath);
+    refs.push({ label, src: rawTarget, filePath, ext, isMarkdownImage });
+  }
+  return refs;
+}
+
+/**
+ * Validates that a referenced local image path is safe (not blocked by isBlockedMediaPath),
+ * exists on disk as a regular file, and fits within the Telegram upload size cap.
+ */
+export function resolveSafeLocalImage(srcOrPath, dataDir = "", maxBytes = 10 * 1024 * 1024) {
+  const filePath = resolveEmbedFilePath(srcOrPath);
+  if (!filePath) {
+    return { ok: false, error: "Invalid or non-local image path." };
+  }
+  const blocked = isBlockedMediaPath(filePath, dataDir);
+  if (blocked) {
+    return { ok: false, blocked: true, error: blocked };
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  if (!ALLOWED_IMAGE_EXTS.has(ext)) {
+    return { ok: false, blocked: true, error: `Unsupported image extension (${ext || "none"}).` };
+  }
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    return { ok: false, error: `Image not found: ${path.basename(filePath)}` };
+  }
+  if (!stat.isFile() || stat.size <= 0) {
+    return { ok: false, error: "Image path is empty or not a regular file." };
+  }
+  if (stat.size > maxBytes) {
+    return { ok: false, error: `Image exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit.` };
+  }
+  return { ok: true, filePath, fileName: path.basename(filePath), ext, bytes: stat.size };
 }
 
 /**

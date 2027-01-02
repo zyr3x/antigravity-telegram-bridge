@@ -5,10 +5,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   MAX_EMBEDS_PER_TURN,
+  MAX_IMAGES_PER_TURN,
   buildEmbedViewerPayload,
   extractAgentEmbeds,
+  extractLocalImageRefs,
   renderHtmlToPng,
   resolveSafeEmbedHtml,
+  resolveSafeLocalImage,
 } from "./core/embed.mjs";
 import { escapeHtml, splitMarkdownForTelegram } from "./core/formatter.mjs";
 import { resolveDataDir } from "./core/paths.mjs";
@@ -266,8 +269,10 @@ export async function handleStop(dataDir, payload) {
   let chunks = [];
   let rawMarkdown = "";
   let loadedEmbeds = [];
+  let loadedImages = [];
   const embedMode = config.events.agentEmbedMode || "photo_miniapp";
   const embedTheme = config.events.agentEmbedTheme === "light" ? "light" : "dark";
+  const maxImageBytes = Math.min(20, Math.max(1, Number(config.events.maxFileSizeMb) || 10)) * 1024 * 1024;
 
   if (isError) {
     const errDetail = payload.error || turn?.error || payload.terminationReason || "Execution error";
@@ -283,6 +288,26 @@ export async function handleStop(dataDir, payload) {
       const resolved = resolveSafeEmbedHtml(emb.src, dataDir);
       if (resolved.ok) {
         loadedEmbeds.push(resolved);
+      } else {
+        appendEvent(dataDir, {
+          kind: "embed_delivery_issue",
+          direction: "out",
+          chatId: target.chatId,
+          threadId: target.threadId,
+          conversationId: convId,
+          summary: `embed_load_failed (${path.basename(emb.filePath || emb.src || "card")}): ${String(resolved.error || "unknown").slice(0, 140)}`,
+          tokens: 0,
+        });
+      }
+    }
+
+    if (embedMode !== "off") {
+      const imgRefs = extractLocalImageRefs(extracted.cleanMarkdown);
+      for (const ref of imgRefs.slice(0, MAX_IMAGES_PER_TURN)) {
+        const safeImg = resolveSafeLocalImage(ref.src, dataDir, maxImageBytes);
+        if (safeImg.ok) {
+          loadedImages.push({ ...safeImg, label: ref.label || safeImg.fileName });
+        }
       }
     }
 
@@ -305,7 +330,8 @@ export async function handleStop(dataDir, payload) {
   }
 
   const activeEmbeds = !isError && embedMode !== "off" ? loadedEmbeds : [];
-  if (chunks.length === 0 && activeEmbeds.length === 0) {
+  const activeImages = !isError && embedMode !== "off" ? loadedImages : [];
+  if (chunks.length === 0 && activeEmbeds.length === 0 && activeImages.length === 0) {
     return {};
   }
 
@@ -355,6 +381,8 @@ export async function handleStop(dataDir, payload) {
   const wantMiniApp = embedMode === "photo_miniapp" || embedMode === "miniapp";
   const preparedEmbeds = [];
   const tempFilesToClean = [];
+  let embedsPhotoDelivered = 0;
+  let imagesDelivered = 0;
 
   try {
     for (const emb of activeEmbeds) {
@@ -379,10 +407,21 @@ export async function handleStop(dataDir, payload) {
         const rendered = await renderHtmlToPng(emb.html, {
           theme: embedTheme,
           dataDir,
-        }).catch(() => ({ ok: false }));
+          timeoutMs: 9_000,
+        }).catch((err) => ({ ok: false, error: err?.message || String(err) }));
         if (rendered?.ok && rendered.path) {
           pngPath = rendered.path;
           tempFilesToClean.push(rendered.path);
+        } else {
+          appendEvent(dataDir, {
+            kind: "embed_delivery_issue",
+            direction: "out",
+            chatId: target.chatId,
+            threadId: target.threadId,
+            conversationId: convId,
+            summary: `png_render_failed (${emb.fileName}): ${String(rendered?.error || "unknown").slice(0, 140)}`,
+            tokens: 0,
+          });
         }
       }
 
@@ -467,6 +506,7 @@ export async function handleStop(dataDir, payload) {
       });
       if (photoRes.ok && photoRes.result?.message_id) {
         sentIds.push(photoRes.result.message_id);
+        embedsPhotoDelivered += 1;
         chunks = [];
         preparedEmbeds.length = 0;
 
@@ -489,6 +529,63 @@ export async function handleStop(dataDir, payload) {
             sentIds.push(docRes.result.message_id);
           }
         }
+      } else {
+        appendEvent(dataDir, {
+          kind: "embed_delivery_issue",
+          direction: "out",
+          chatId: target.chatId,
+          threadId: target.threadId,
+          conversationId: convId,
+          summary: `send_photo_combined_failed (${singleEmbed.emb.fileName}): ${String(photoRes.error || "unknown").slice(0, 140)}`,
+          tokens: 0,
+        });
+      }
+    }
+
+    // Single local screenshot compact delivery when there are no HTML embeds
+    const remainingImages = [...activeImages];
+    const canCombineSingleImage =
+      !canCombineSinglePhoto &&
+      preparedEmbeds.length === 0 &&
+      remainingImages.length === 1 &&
+      remainingImages[0].ext !== ".gif" &&
+      chunks.length <= 1 &&
+      (chunks.length === 0 || chunks[0].length <= 950) &&
+      !(deck && (deck.pages?.length || 1) > 1);
+
+    if (canCombineSingleImage) {
+      if (!progressHandled && session.progressMessageId && session.progressChatId === target.chatId) {
+        await deleteMessage(config.botToken, {
+          chatId: target.chatId,
+          messageId: session.progressMessageId,
+        }).catch(() => {});
+        progressHandled = true;
+      }
+      const img = remainingImages[0];
+      const imgRes = await sendMedia(config.botToken, "photo", {
+        chatId: target.chatId,
+        filePath: img.filePath,
+        caption: chunks[0] || `🖼 <b>${escapeHtml(img.label)}</b>`,
+        threadId: target.threadId,
+        replyToMessageId: session.replyToMessageId || null,
+        disableNotification: silent,
+        replyMarkup: firstMarkup,
+      });
+      if (imgRes.ok && imgRes.result?.message_id) {
+        sentIds.push(imgRes.result.message_id);
+        imagesDelivered += 1;
+        chunks = [];
+        remainingImages.length = 0;
+      } else {
+        appendEvent(dataDir, {
+          kind: "embed_delivery_issue",
+          direction: "out",
+          chatId: target.chatId,
+          threadId: target.threadId,
+          conversationId: convId,
+          summary: `send_screenshot_combined_failed (${img.fileName}): ${String(imgRes.error || "unknown").slice(0, 140)}`,
+          tokens: 0,
+        });
       }
     }
 
@@ -550,6 +647,17 @@ export async function handleStop(dataDir, payload) {
         });
         if (photoRes.ok && photoRes.result?.message_id) {
           sentIds.push(photoRes.result.message_id);
+          embedsPhotoDelivered += 1;
+        } else {
+          appendEvent(dataDir, {
+            kind: "embed_delivery_issue",
+            direction: "out",
+            chatId: target.chatId,
+            threadId: target.threadId,
+            conversationId: convId,
+            summary: `send_photo_failed (${item.emb.fileName}): ${String(photoRes.error || "unknown").slice(0, 140)}`,
+            tokens: 0,
+          });
         }
         if (item.needsStandaloneHtml) {
           const safeJson = JSON.stringify(item.payloadObj).replace(/<\/script>/gi, "<\\/script>");
@@ -600,6 +708,35 @@ export async function handleStop(dataDir, payload) {
         if (msgRes.ok && msgRes.result?.message_id) {
           sentIds.push(msgRes.result.message_id);
         }
+      }
+    }
+
+    // Deliver referenced local screenshots (Markdown images & clickable file:// .png/.jpg/.webp links)
+    for (let i = 0; i < remainingImages.length; i++) {
+      const img = remainingImages[i];
+      const isFirstOutbound = sentIds.length === 0 && i === 0;
+      const sendKind = img.ext === ".gif" ? "document" : "photo";
+      const imgRes = await sendMedia(config.botToken, sendKind, {
+        chatId: target.chatId,
+        filePath: img.filePath,
+        caption: `🖼 <b>${escapeHtml(img.label)}</b>`,
+        threadId: target.threadId,
+        replyToMessageId: isFirstOutbound ? session.replyToMessageId || null : null,
+        disableNotification: silent || !isFirstOutbound,
+      });
+      if (imgRes.ok && imgRes.result?.message_id) {
+        sentIds.push(imgRes.result.message_id);
+        imagesDelivered += 1;
+      } else {
+        appendEvent(dataDir, {
+          kind: "embed_delivery_issue",
+          direction: "out",
+          chatId: target.chatId,
+          threadId: target.threadId,
+          conversationId: convId,
+          summary: `send_screenshot_failed (${img.fileName}): ${String(imgRes.error || "unknown").slice(0, 140)}`,
+          tokens: 0,
+        });
       }
     }
 
@@ -669,7 +806,9 @@ export async function handleStop(dataDir, payload) {
     threadId: target.threadId,
     routeId: route?.id || null,
     conversationId: convId,
-    summary: (rawMarkdown || loadedEmbeds[0]?.title || turn?.content || payload.error || "Delivered").slice(0, 120),
+    summary: (rawMarkdown || loadedEmbeds[0]?.title || loadedImages[0]?.label || turn?.content || payload.error || "Delivered").slice(0, 120),
+    embedsDelivered: embedsPhotoDelivered,
+    imagesDelivered,
     tokens: 0,
   });
 

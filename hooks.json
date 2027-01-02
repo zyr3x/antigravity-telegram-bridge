@@ -36,7 +36,7 @@
       {
         "type": "command",
         "command": "node ./scripts/hook-runner.mjs stop",
-        "timeout": 15
+        "timeout": 30
       }
     ]
   }

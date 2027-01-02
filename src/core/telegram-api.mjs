@@ -287,35 +287,61 @@ export async function sendMedia(
   if (!fs.existsSync(filePath)) {
     return { ok: false, error: `File not found: ${filePath}` };
   }
-  const spec = MEDIA_ENDPOINTS[kind] || MEDIA_ENDPOINTS.document;
   const bytes = fs.readFileSync(filePath);
   const fileName = path.basename(filePath);
-  const mime = inferUploadMime(fileName, spec.mime);
-  const form = new FormData();
-  form.append("chat_id", String(chatId));
-  form.append(spec.field, new Blob([bytes], { type: mime }), fileName);
-  if (kind === "audio" && title) {
-    form.append("title", String(title).slice(0, 120));
-  }
-  if (caption) {
-    form.append("caption", caption.slice(0, 1024));
-    if (parseMode && parseMode.toLowerCase() !== "none") {
-      form.append("parse_mode", parseMode);
+
+  const attemptSend = async (targetKind, opts) => {
+    const spec = MEDIA_ENDPOINTS[targetKind] || MEDIA_ENDPOINTS.document;
+    const mime = inferUploadMime(fileName, spec.mime);
+    const form = new FormData();
+    form.append("chat_id", String(chatId));
+    form.append(spec.field, new Blob([bytes], { type: mime }), fileName);
+    if (targetKind === "audio" && title) {
+      form.append("title", String(title).slice(0, 120));
     }
+    if (opts.caption) {
+      form.append("caption", String(opts.caption).slice(0, 1024));
+      if (opts.parseMode && opts.parseMode.toLowerCase() !== "none") {
+        form.append("parse_mode", opts.parseMode);
+      }
+    }
+    if (threadId != null && threadId !== "") {
+      form.append("message_thread_id", String(threadId));
+    }
+    if (opts.replyToMessageId) {
+      form.append("reply_to_message_id", String(opts.replyToMessageId));
+    }
+    if (disableNotification) {
+      form.append("disable_notification", "true");
+    }
+    if (replyMarkup) {
+      form.append("reply_markup", JSON.stringify(replyMarkup));
+    }
+    return telegramRequest(token, spec.method, form, { timeoutMs: 90_000, isFormData: true });
+  };
+
+  let curKind = kind;
+  let curOpts = { caption, parseMode, replyToMessageId };
+  let res = await attemptSend(curKind, curOpts);
+
+  if (!res.ok && curOpts.replyToMessageId && /replied? message|message to be replied not found/i.test(res.error || "")) {
+    curOpts = { ...curOpts, replyToMessageId: null };
+    res = await attemptSend(curKind, curOpts);
   }
-  if (threadId != null && threadId !== "") {
-    form.append("message_thread_id", String(threadId));
+  if (!res.ok && curOpts.caption && curOpts.parseMode && /can't parse entities|caption is too long/i.test(res.error || "")) {
+    const plain = String(curOpts.caption).replace(/<[^>]+>/g, "").slice(0, 1024);
+    curOpts = { ...curOpts, caption: plain, parseMode: "none" };
+    res = await attemptSend(curKind, curOpts);
   }
-  if (replyToMessageId) {
-    form.append("reply_to_message_id", String(replyToMessageId));
+  if (
+    !res.ok &&
+    curKind === "photo" &&
+    /PHOTO_INVALID_DIMENSIONS|IMAGE_PROCESS_FAILED|PHOTO_EXT_INVALID|FILE_TOO_BIG/i.test(res.error || "")
+  ) {
+    curKind = "document";
+    res = await attemptSend(curKind, curOpts);
   }
-  if (disableNotification) {
-    form.append("disable_notification", "true");
-  }
-  if (replyMarkup) {
-    form.append("reply_markup", JSON.stringify(replyMarkup));
-  }
-  return telegramRequest(token, spec.method, form, { timeoutMs: 90_000, isFormData: true });
+  return res;
 }
 
 export function extractAttachmentInfo(msg) {
