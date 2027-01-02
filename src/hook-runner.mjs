@@ -2,9 +2,23 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  MAX_EMBEDS_PER_TURN,
+  buildEmbedViewerPayload,
+  extractAgentEmbeds,
+  renderHtmlToPng,
+  resolveSafeEmbedHtml,
+} from "./core/embed.mjs";
 import { escapeHtml, splitMarkdownForTelegram } from "./core/formatter.mjs";
 import { resolveDataDir } from "./core/paths.mjs";
-import { analyzeAssistantReply, buildDeckKeyboard } from "./core/smart-ui.mjs";
+import {
+  MAX_WEBAPP_URL_LEN,
+  analyzeAssistantReply,
+  buildDeckKeyboard,
+  buildViewerUrl,
+  renderWidgetTelegramPreview,
+} from "./core/smart-ui.mjs";
 import {
   appendEvent,
   findRouteForConversation,
@@ -17,14 +31,17 @@ import {
   updateState,
 } from "./core/store.mjs";
 import {
+  buildInlineKeyboard,
   deleteMessage,
   editMessageText,
+  sendBufferDocument,
   sendChatAction,
   sendMedia,
   sendMessage,
 } from "./core/telegram-api.mjs";
 import { extractLastAssistantTurn } from "./core/transcript.mjs";
 import { stripMarkdownForSpeech, synthesizeSpeech } from "./core/tts.mjs";
+import { VIEWER_HTML } from "./ui/generated-html.mjs";
 
 const HOOK_TOKENS_SAVED = 2400;
 
@@ -184,7 +201,7 @@ async function handlePostToolUse(dataDir, payload) {
   return {};
 }
 
-async function handleStop(dataDir, payload) {
+export async function handleStop(dataDir, payload) {
   const convId = payload.conversationId;
   if (!convId) return {};
 
@@ -247,6 +264,10 @@ async function handleStop(dataDir, payload) {
 
   let chunks = [];
   let rawMarkdown = "";
+  let loadedEmbeds = [];
+  const embedMode = config.events.agentEmbedMode || "photo_miniapp";
+  const embedTheme = config.events.agentEmbedTheme === "light" ? "light" : "dark";
+
   if (isError) {
     const errDetail = payload.error || turn?.error || payload.terminationReason || "Execution error";
     chunks = [
@@ -255,11 +276,35 @@ async function handleStop(dataDir, payload) {
     ];
   } else if (turn?.content) {
     const header = !route && session.title ? `**✅ ${session.title}**\n\n` : "";
-    rawMarkdown = `${header}${turn.content}`;
-    chunks = splitMarkdownForTelegram(rawMarkdown);
+    const extracted = extractAgentEmbeds(turn.content);
+
+    for (const emb of extracted.embeds.slice(0, MAX_EMBEDS_PER_TURN)) {
+      const resolved = resolveSafeEmbedHtml(emb.src, dataDir);
+      if (resolved.ok) {
+        loadedEmbeds.push(resolved);
+      }
+    }
+
+    if (extracted.cleanMarkdown) {
+      rawMarkdown = `${header}${extracted.cleanMarkdown}`;
+      chunks = splitMarkdownForTelegram(rawMarkdown);
+    } else if (loadedEmbeds.length > 0 && embedMode === "off") {
+      rawMarkdown = `${header}${loadedEmbeds.map((e) => e.readableText || e.title).filter(Boolean).join("\n\n")}`;
+      chunks = splitMarkdownForTelegram(rawMarkdown);
+    } else if (extracted.embeds.length > 0 && loadedEmbeds.length === 0) {
+      rawMarkdown = `${header}${extracted.embeds.map((e) => `🖼 \`${path.basename(e.filePath || e.src)}\``).join("\n")}`;
+      chunks = splitMarkdownForTelegram(rawMarkdown);
+    } else if (header && loadedEmbeds.length === 0) {
+      chunks = splitMarkdownForTelegram(header);
+    }
   } else if (session.progressMessageId) {
     chunks = ["✅ Done."];
   } else {
+    return {};
+  }
+
+  const activeEmbeds = !isError && embedMode !== "off" ? loadedEmbeds : [];
+  if (chunks.length === 0 && activeEmbeds.length === 0) {
     return {};
   }
 
@@ -293,112 +338,300 @@ async function handleStop(dataDir, payload) {
   const silent = isQuietHours(config) || (!isError && config.events.silentInfo && !route);
   const sentIds = [];
   const voiceMode = resolveEffectiveVoiceMode(config, route);
+  const speechSource =
+    rawMarkdown || activeEmbeds.map((e) => e.readableText || e.title).filter(Boolean).join(". ");
   const shouldSpeak =
     !isError &&
-    Boolean(rawMarkdown) &&
+    Boolean(speechSource) &&
     !session.voiceSentInTurn &&
     (voiceMode === "always" ||
       voiceMode === "only" ||
       (voiceMode === "auto" && Boolean(session.lastInputWasVoice)));
 
-  // In "only" (Voice Bubble Only) mode, deliver a single playable voice bubble with a compact caption instead of long text
-  if (shouldSpeak && voiceMode === "only") {
-    const spoken = stripMarkdownForSpeech(rawMarkdown, 700);
-    if (spoken.length >= 4) {
-      await sendChatAction(config.botToken, {
-        chatId: target.chatId,
-        threadId: target.threadId,
-        action: "record_voice",
-      }).catch(() => {});
-      const synth = await synthesizeSpeech({ text: spoken, config }).catch(() => ({ ok: false }));
-      if (synth?.ok && synth.path) {
-        try {
-          if (session.progressMessageId && session.progressChatId === target.chatId) {
-            await deleteMessage(config.botToken, {
+  // Prepare <agent-embed> artifacts (Retina PNG card + zero-server Mini App URL / offline HTML fallback)
+  const isPrivateDm = !String(target.chatId).startsWith("-") && target.threadId == null;
+  const wantPhoto = embedMode === "photo_miniapp" || embedMode === "photo";
+  const wantMiniApp = embedMode === "photo_miniapp" || embedMode === "miniapp";
+  const preparedEmbeds = [];
+  const tempFilesToClean = [];
+
+  try {
+    for (const emb of activeEmbeds) {
+      const payloadObj = buildEmbedViewerPayload({
+        html: emb.html,
+        title: emb.title,
+        summary: emb.fileName,
+        fileName: emb.fileName,
+        botUsername: config.botInfo?.username || "",
+        theme: embedTheme,
+      });
+      const viewerUrl = wantMiniApp ? buildViewerUrl(payloadObj) : "";
+      const miniAppFits = wantMiniApp && viewerUrl.length <= MAX_WEBAPP_URL_LEN;
+      const miniAppBtn = miniAppFits
+        ? isPrivateDm
+          ? { text: "✨ Open Interactive View", web_app: { url: viewerUrl } }
+          : { text: "✨ Open Interactive View", url: viewerUrl }
+        : null;
+
+      let pngPath = null;
+      if (wantPhoto) {
+        const rendered = await renderHtmlToPng(emb.html, {
+          theme: embedTheme,
+          dataDir,
+        }).catch(() => ({ ok: false }));
+        if (rendered?.ok && rendered.path) {
+          pngPath = rendered.path;
+          tempFilesToClean.push(rendered.path);
+        }
+      }
+
+      preparedEmbeds.push({
+        emb,
+        payloadObj,
+        previewHtml: renderWidgetTelegramPreview(payloadObj),
+        miniAppBtn,
+        needsStandaloneHtml: wantMiniApp && !miniAppFits,
+        pngPath,
+      });
+    }
+
+    // In "only" (Voice Bubble Only) mode, deliver a single playable voice bubble with a compact caption instead of long text
+    if (shouldSpeak && voiceMode === "only") {
+      const spoken = stripMarkdownForSpeech(speechSource, 700);
+      if (spoken.length >= 4) {
+        await sendChatAction(config.botToken, {
+          chatId: target.chatId,
+          threadId: target.threadId,
+          action: "record_voice",
+        }).catch(() => {});
+        const synth = await synthesizeSpeech({ text: spoken, config }).catch(() => ({ ok: false }));
+        if (synth?.ok && synth.path) {
+          try {
+            if (session.progressMessageId && session.progressChatId === target.chatId) {
+              await deleteMessage(config.botToken, {
+                chatId: target.chatId,
+                messageId: session.progressMessageId,
+              }).catch(() => {});
+            }
+            const shortCaption = `🎙 ${escapeHtml(spoken.slice(0, 220))}${spoken.length > 220 ? "…" : ""}`;
+            const vRes = await sendMedia(config.botToken, synth.sendKind || "voice", {
               chatId: target.chatId,
-              messageId: session.progressMessageId,
-            }).catch(() => {});
+              filePath: synth.path,
+              caption: shortCaption,
+              threadId: target.threadId,
+              disableNotification: silent,
+            });
+            if (vRes.ok && vRes.result?.message_id) {
+              sentIds.push(vRes.result.message_id);
+              chunks = [];
+            }
+          } finally {
+            fs.rmSync(synth.path, { force: true });
           }
-          const shortCaption = `🎙 ${escapeHtml(spoken.slice(0, 220))}${spoken.length > 220 ? "…" : ""}`;
-          const vRes = await sendMedia(config.botToken, synth.sendKind || "voice", {
-            chatId: target.chatId,
-            filePath: synth.path,
-            caption: shortCaption,
-            threadId: target.threadId,
-            disableNotification: silent,
-          });
-          if (vRes.ok && vRes.result?.message_id) {
-            sentIds.push(vRes.result.message_id);
-            chunks = [];
-          }
-        } finally {
-          fs.rmSync(synth.path, { force: true });
         }
       }
     }
-  }
 
-  // Replace progress message cleanly when single chunk/card fits, otherwise delete progress & send chunks
-  if (chunks.length > 0 && session.progressMessageId && session.progressChatId === target.chatId) {
-    if (chunks.length === 1) {
-      const edited = await editMessageText(config.botToken, {
-        chatId: target.chatId,
-        messageId: session.progressMessageId,
-        text: chunks[0],
-        replyMarkup: firstMarkup,
-      });
-      if (edited.ok) {
-        sentIds.push(session.progressMessageId);
-        chunks = [];
+    // Single-card compact delivery: when 1 PNG card + optional short text (<=950 chars) and no multi-page deck,
+    // combine into a single crisp Photo message instead of sending separate text + photo messages.
+    let progressHandled = false;
+    const singleEmbed = preparedEmbeds.length === 1 ? preparedEmbeds[0] : null;
+    const canCombineSinglePhoto =
+      Boolean(singleEmbed?.pngPath) &&
+      chunks.length <= 1 &&
+      (chunks.length === 0 || chunks[0].length <= 950) &&
+      !(deck && (deck.pages?.length || 1) > 1);
+
+    if (canCombineSinglePhoto) {
+      if (session.progressMessageId && session.progressChatId === target.chatId) {
+        await deleteMessage(config.botToken, {
+          chatId: target.chatId,
+          messageId: session.progressMessageId,
+        }).catch(() => {});
+        progressHandled = true;
       }
-    } else {
-      await deleteMessage(config.botToken, {
+      const combinedRows = [];
+      if (firstMarkup?.inline_keyboard) combinedRows.push(...firstMarkup.inline_keyboard);
+      if (singleEmbed.miniAppBtn) combinedRows.push([singleEmbed.miniAppBtn]);
+      const combinedMarkup = combinedRows.length > 0 ? { inline_keyboard: combinedRows } : null;
+
+      const photoRes = await sendMedia(config.botToken, "photo", {
         chatId: target.chatId,
-        messageId: session.progressMessageId,
+        filePath: singleEmbed.pngPath,
+        caption: chunks[0] || "",
+        threadId: target.threadId,
+        replyToMessageId: session.replyToMessageId || null,
+        disableNotification: silent,
+        replyMarkup: combinedMarkup,
       });
-    }
-  }
+      if (photoRes.ok && photoRes.result?.message_id) {
+        sentIds.push(photoRes.result.message_id);
+        chunks = [];
+        preparedEmbeds.length = 0;
 
-  for (let i = 0; i < chunks.length; i++) {
-    const isLast = i === chunks.length - 1;
-    const sent = await sendMessage(config.botToken, {
-      chatId: target.chatId,
-      threadId: target.threadId,
-      text: chunks[i],
-      disableNotification: silent || i > 0,
-      replyToMessageId: i === 0 ? session.replyToMessageId || null : null,
-      replyMarkup: isLast ? firstMarkup : null,
-    });
-    if (sent.ok && sent.result?.message_id) {
-      sentIds.push(sent.result.message_id);
+        if (singleEmbed.needsStandaloneHtml) {
+          const safeJson = JSON.stringify(singleEmbed.payloadObj).replace(/<\/script>/gi, "<\\/script>");
+          const standaloneHtml = VIEWER_HTML.replace(
+            "/* __INLINE_PAYLOAD_SLOT__ */",
+            () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+          );
+          const docRes = await sendBufferDocument(config.botToken, {
+            chatId: target.chatId,
+            threadId: target.threadId,
+            buffer: Buffer.from(standaloneHtml, "utf8"),
+            fileName: singleEmbed.emb.fileName || `card_${Date.now()}.html`,
+            mimeType: "text/html;charset=utf-8",
+            caption: `✨ <b>${escapeHtml(singleEmbed.emb.title)}</b> (Interactive HTML)`,
+            disableNotification: true,
+          });
+          if (docRes.ok && docRes.result?.message_id) {
+            sentIds.push(docRes.result.message_id);
+          }
+        }
+      }
     }
-  }
 
-  // Zero-token automatic voice reply alongside text ("auto" on voice input, or "always")
-  if (shouldSpeak && voiceMode !== "only") {
-    const spoken = stripMarkdownForSpeech(rawMarkdown, 650);
-    if (spoken.length >= 4) {
-      await sendChatAction(config.botToken, {
+    // Replace progress message cleanly when single chunk/card fits, otherwise delete progress & send chunks
+    if (
+      !progressHandled &&
+      session.progressMessageId &&
+      session.progressChatId === target.chatId
+    ) {
+      if (chunks.length === 1) {
+        const edited = await editMessageText(config.botToken, {
+          chatId: target.chatId,
+          messageId: session.progressMessageId,
+          text: chunks[0],
+          replyMarkup: firstMarkup,
+        });
+        if (edited.ok) {
+          sentIds.push(session.progressMessageId);
+          chunks = [];
+        }
+      } else {
+        await deleteMessage(config.botToken, {
+          chatId: target.chatId,
+          messageId: session.progressMessageId,
+        }).catch(() => {});
+      }
+    }
+
+    for (let i = 0; i < chunks.length; i++) {
+      const isLast = i === chunks.length - 1;
+      const sent = await sendMessage(config.botToken, {
         chatId: target.chatId,
         threadId: target.threadId,
-        action: "record_voice",
-      }).catch(() => {});
-      const synth = await synthesizeSpeech({ text: spoken, config }).catch(() => ({ ok: false }));
-      if (synth?.ok && synth.path) {
-        try {
-          const vRes = await sendMedia(config.botToken, synth.sendKind || "voice", {
+        text: chunks[i],
+        disableNotification: silent || i > 0,
+        replyToMessageId: i === 0 ? session.replyToMessageId || null : null,
+        replyMarkup: isLast ? firstMarkup : null,
+      });
+      if (sent.ok && sent.result?.message_id) {
+        sentIds.push(sent.result.message_id);
+      }
+    }
+
+    // Deliver remaining <agent-embed> cards (multi-embed, long-text + embed, or no-browser fallback)
+    for (let i = 0; i < preparedEmbeds.length; i++) {
+      const item = preparedEmbeds[i];
+      const isFirstOutbound = sentIds.length === 0 && i === 0;
+      const itemMarkup = item.miniAppBtn ? buildInlineKeyboard([[item.miniAppBtn]]) : null;
+
+      if (item.pngPath) {
+        const photoRes = await sendMedia(config.botToken, "photo", {
+          chatId: target.chatId,
+          filePath: item.pngPath,
+          caption: `🖼 <b>${escapeHtml(item.emb.title)}</b>`,
+          threadId: target.threadId,
+          replyToMessageId: isFirstOutbound ? session.replyToMessageId || null : null,
+          disableNotification: silent || !isFirstOutbound,
+          replyMarkup: itemMarkup,
+        });
+        if (photoRes.ok && photoRes.result?.message_id) {
+          sentIds.push(photoRes.result.message_id);
+        }
+        if (item.needsStandaloneHtml) {
+          const safeJson = JSON.stringify(item.payloadObj).replace(/<\/script>/gi, "<\\/script>");
+          const standaloneHtml = VIEWER_HTML.replace(
+            "/* __INLINE_PAYLOAD_SLOT__ */",
+            () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+          );
+          const docRes = await sendBufferDocument(config.botToken, {
             chatId: target.chatId,
-            filePath: synth.path,
             threadId: target.threadId,
-            disableNotification: silent,
+            buffer: Buffer.from(standaloneHtml, "utf8"),
+            fileName: item.emb.fileName || `card_${Date.now()}.html`,
+            mimeType: "text/html;charset=utf-8",
+            caption: `✨ <b>${escapeHtml(item.emb.title)}</b> (Interactive HTML)`,
+            disableNotification: true,
           });
-          if (vRes.ok && vRes.result?.message_id) {
-            sentIds.push(vRes.result.message_id);
+          if (docRes.ok && docRes.result?.message_id) {
+            sentIds.push(docRes.result.message_id);
           }
-        } finally {
-          fs.rmSync(synth.path, { force: true });
+        }
+      } else if (item.needsStandaloneHtml) {
+        const safeJson = JSON.stringify(item.payloadObj).replace(/<\/script>/gi, "<\\/script>");
+        const standaloneHtml = VIEWER_HTML.replace(
+          "/* __INLINE_PAYLOAD_SLOT__ */",
+          () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+        );
+        const docRes = await sendBufferDocument(config.botToken, {
+          chatId: target.chatId,
+          threadId: target.threadId,
+          buffer: Buffer.from(standaloneHtml, "utf8"),
+          fileName: item.emb.fileName || `card_${Date.now()}.html`,
+          mimeType: "text/html;charset=utf-8",
+          caption: item.previewHtml,
+          disableNotification: silent || !isFirstOutbound,
+        });
+        if (docRes.ok && docRes.result?.message_id) {
+          sentIds.push(docRes.result.message_id);
+        }
+      } else {
+        const msgRes = await sendMessage(config.botToken, {
+          chatId: target.chatId,
+          threadId: target.threadId,
+          text: item.previewHtml,
+          disableNotification: silent || !isFirstOutbound,
+          replyToMessageId: isFirstOutbound ? session.replyToMessageId || null : null,
+          replyMarkup: itemMarkup,
+        });
+        if (msgRes.ok && msgRes.result?.message_id) {
+          sentIds.push(msgRes.result.message_id);
         }
       }
+    }
+
+    // Zero-token automatic voice reply alongside text ("auto" on voice input, or "always")
+    if (shouldSpeak && voiceMode !== "only") {
+      const spoken = stripMarkdownForSpeech(speechSource, 650);
+      if (spoken.length >= 4) {
+        await sendChatAction(config.botToken, {
+          chatId: target.chatId,
+          threadId: target.threadId,
+          action: "record_voice",
+        }).catch(() => {});
+        const synth = await synthesizeSpeech({ text: spoken, config }).catch(() => ({ ok: false }));
+        if (synth?.ok && synth.path) {
+          try {
+            const vRes = await sendMedia(config.botToken, synth.sendKind || "voice", {
+              chatId: target.chatId,
+              filePath: synth.path,
+              threadId: target.threadId,
+              disableNotification: silent,
+            });
+            if (vRes.ok && vRes.result?.message_id) {
+              sentIds.push(vRes.result.message_id);
+            }
+          } finally {
+            fs.rmSync(synth.path, { force: true });
+          }
+        }
+      }
+    }
+  } finally {
+    for (const tmpPath of tempFilesToClean) {
+      fs.rmSync(tmpPath, { force: true });
     }
   }
 
@@ -435,7 +668,7 @@ async function handleStop(dataDir, payload) {
     threadId: target.threadId,
     routeId: route?.id || null,
     conversationId: convId,
-    summary: (turn?.content || payload.error || "Delivered").slice(0, 120),
+    summary: (rawMarkdown || loadedEmbeds[0]?.title || turn?.content || payload.error || "Delivered").slice(0, 120),
     tokens: 0,
   });
 
@@ -461,8 +694,19 @@ async function main() {
   outputJson(result);
 }
 
-main().catch(() => {
-  // Always fail open cleanly so hooks never interrupt the agent loop
-  outputJson({});
-  process.exit(0);
-});
+function isDirectExecution() {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+if (isDirectExecution()) {
+  main().catch(() => {
+    // Always fail open cleanly so hooks never interrupt the agent loop
+    outputJson({});
+    process.exit(0);
+  });
+}

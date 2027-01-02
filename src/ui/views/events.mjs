@@ -109,6 +109,70 @@ export function renderEventsConfig(ctx) {
     )
   );
 
+  const currentEmbedMode = ev.agentEmbedMode || "photo_miniapp";
+  const embedModeSel = el(
+    "select",
+    {
+      id: "agent-embed-mode",
+      onChange: (e) => savePatch({ events: { agentEmbedMode: e.target.value } }),
+    },
+    el("option", {
+      value: "photo_miniapp",
+      text: "🖼✨ Photo Card + Mini App Button (Recommended)",
+      selected: currentEmbedMode === "photo_miniapp",
+    }),
+    el("option", {
+      value: "photo",
+      text: "🖼 Photo Card Only (Inline PNG)",
+      selected: currentEmbedMode === "photo",
+    }),
+    el("option", {
+      value: "miniapp",
+      text: "✨ Mini App + Text Preview (No Browser)",
+      selected: currentEmbedMode === "miniapp",
+    }),
+    el("option", {
+      value: "off",
+      text: "🔇 Off (Readable Text Fallback Only)",
+      selected: currentEmbedMode === "off",
+    })
+  );
+
+  const currentEmbedTheme = ev.agentEmbedTheme === "light" ? "light" : "dark";
+  const embedThemeSel = el(
+    "select",
+    {
+      id: "agent-embed-theme",
+      onChange: (e) => savePatch({ events: { agentEmbedTheme: e.target.value } }),
+    },
+    el("option", { value: "dark", text: "🌙 Dark (Antigravity / Telegram Dark)", selected: currentEmbedTheme === "dark" }),
+    el("option", { value: "light", text: "☀️ Light", selected: currentEmbedTheme === "light" })
+  );
+
+  container.appendChild(
+    el(
+      "div",
+      { class: "card" },
+      el("div", { class: "card-title", text: "Generative UI Cards (<agent-embed>)" }),
+      el(
+        "div",
+        { class: "row-end" },
+        el(
+          "div",
+          { class: "field", style: "flex:1.4" },
+          el("label", { for: "agent-embed-mode", text: "HTML Embed Delivery Mode (0 LLM tokens)" }),
+          embedModeSel
+        ),
+        el(
+          "div",
+          { class: "field", style: "flex:1" },
+          el("label", { for: "agent-embed-theme", text: "PNG Card Theme" }),
+          embedThemeSel
+        )
+      )
+    )
+  );
+
   container.appendChild(
     el(
       "div",

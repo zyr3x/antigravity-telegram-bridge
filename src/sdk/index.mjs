@@ -4,6 +4,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  MAX_EMBED_HTML_BYTES,
+  buildEmbedViewerPayload,
+  extractAgentEmbeds,
+  extractHtmlReadableText,
+  extractHtmlTitle,
+  findHeadlessBrowser,
+  renderHtmlToPng,
+  resolveSafeEmbedHtml,
+  wrapAntigravityHtml,
+} from "../core/embed.mjs";
+import {
   escapeHtml,
   formatWithLevel,
   markdownToTelegramHtml,
@@ -60,7 +71,7 @@ import {
   synthesizeSpeech,
 } from "../core/tts.mjs";
 
-const VALID_UI_KINDS = new Set(["table", "chart", "diff", "cards", "form"]);
+const VALID_UI_KINDS = new Set(["table", "chart", "diff", "cards", "form", "html"]);
 const VIEWER_HTML_PATH = fileURLToPath(new URL("../../docs/view.html", import.meta.url));
 let cachedViewerHtml = null;
 
@@ -451,6 +462,9 @@ export function createTelegramBridge(options = {}) {
       title,
       summary = "",
       data = {},
+      htmlPath,
+      renderPhoto,
+      theme,
       gitDiffCwd,
       buttonLabel = "✨ Open Interactive UI",
       chatId,
@@ -462,7 +476,7 @@ export function createTelegramBridge(options = {}) {
       if (!VALID_UI_KINDS.has(kind)) {
         return {
           ok: false,
-          error: `Unsupported UI kind "${kind}". Expected one of: table, chart, diff, cards, form.`,
+          error: `Unsupported UI kind "${kind}". Expected one of: table, chart, diff, cards, form, html.`,
         };
       }
 
@@ -481,7 +495,7 @@ export function createTelegramBridge(options = {}) {
       }
 
       let widgetData = data && typeof data === "object" ? { ...data } : {};
-      const resolvedTitle = String(title || "Interactive View");
+      let resolvedTitle = String(title || "");
       let resolvedSummary = String(summary || "");
 
       if (kind === "diff") {
@@ -498,7 +512,39 @@ export function createTelegramBridge(options = {}) {
           widgetData.files = parseUnifiedDiffFiles(widgetData.patch);
           delete widgetData.patch;
         }
+      } else if (kind === "html") {
+        const sourcePath = htmlPath || (typeof widgetData.htmlPath === "string" ? widgetData.htmlPath : "");
+        if (sourcePath) {
+          const resolved = resolveSafeEmbedHtml(sourcePath, dataDir);
+          if (!resolved.ok) {
+            return { ok: false, blocked: Boolean(resolved.blocked), error: resolved.error };
+          }
+          widgetData = {
+            html: resolved.html,
+            fileName: resolved.fileName,
+            theme: theme || config.events?.agentEmbedTheme || "dark",
+          };
+          if (!resolvedTitle) resolvedTitle = resolved.title;
+          if (!resolvedSummary) resolvedSummary = resolved.fileName;
+        } else if (typeof widgetData.html === "string" && widgetData.html.trim()) {
+          if (Buffer.byteLength(widgetData.html, "utf8") > MAX_EMBED_HTML_BYTES) {
+            return {
+              ok: false,
+              error: `HTML payload exceeds ${Math.round(MAX_EMBED_HTML_BYTES / 1024)} KB limit.`,
+            };
+          }
+          widgetData = {
+            html: widgetData.html,
+            fileName: typeof widgetData.fileName === "string" ? widgetData.fileName : "card.html",
+            theme: theme || config.events?.agentEmbedTheme || "dark",
+          };
+          if (!resolvedTitle) resolvedTitle = extractHtmlTitle(widgetData.html, widgetData.fileName);
+        } else {
+          return { ok: false, error: "For kind='html', provide htmlPath or data.html." };
+        }
       }
+
+      if (!resolvedTitle) resolvedTitle = "Interactive View";
 
       let formId = null;
       if (kind === "form") {
@@ -537,33 +583,78 @@ export function createTelegramBridge(options = {}) {
 
       let res;
       let deliveryMode = "mini_app";
+      const btnText = buttonLabel || "✨ Open Interactive UI";
+      const miniAppFits = url.length <= MAX_WEBAPP_URL_LEN;
+      const miniAppBtn = miniAppFits
+        ? isPrivateDm
+          ? { text: btnText, web_app: { url } }
+          : { text: btnText, url }
+        : null;
 
-      if (url.length <= MAX_WEBAPP_URL_LEN) {
-        const btnText = buttonLabel || "✨ Open Interactive UI";
-        const btn = isPrivateDm ? { text: btnText, web_app: { url } } : { text: btnText, url };
-        res = await sendMessage(token, {
-          chatId: target.chatId,
-          threadId: target.threadId,
-          text: previewHtml,
-          disableNotification,
-          replyMarkup: buildInlineKeyboard([[btn]]),
-        });
-      } else {
-        deliveryMode = "standalone_html";
-        const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
-        const standaloneHtml = loadViewerHtmlTemplate().replace(
-          "/* __INLINE_PAYLOAD_SLOT__ */",
-          () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
-        );
-        res = await sendBufferDocument(token, {
-          chatId: target.chatId,
-          threadId: target.threadId,
-          buffer: Buffer.from(standaloneHtml, "utf8"),
-          fileName: `${kind}_${Date.now()}.html`,
-          mimeType: "text/html;charset=utf-8",
-          caption: previewHtml,
-          disableNotification,
-        });
+      if (kind === "html" && renderPhoto === true) {
+        const rendered = await renderHtmlToPng(widgetData.html, {
+          theme: widgetData.theme || config.events?.agentEmbedTheme || "dark",
+          dataDir,
+        }).catch(() => ({ ok: false }));
+        if (rendered?.ok && rendered.path) {
+          try {
+            deliveryMode = miniAppFits ? "photo_miniapp" : "photo_standalone_html";
+            res = await sendMedia(token, "photo", {
+              chatId: target.chatId,
+              filePath: rendered.path,
+              caption: `🖼 <b>${escapeHtml(resolvedTitle)}</b>${resolvedSummary ? `\n<i>${escapeHtml(resolvedSummary)}</i>` : ""}`,
+              threadId: target.threadId,
+              disableNotification,
+              replyMarkup: miniAppBtn ? buildInlineKeyboard([[miniAppBtn]]) : null,
+            });
+            if (res.ok && !miniAppFits) {
+              const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
+              const standaloneHtml = loadViewerHtmlTemplate().replace(
+                "/* __INLINE_PAYLOAD_SLOT__ */",
+                () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+              );
+              await sendBufferDocument(token, {
+                chatId: target.chatId,
+                threadId: target.threadId,
+                buffer: Buffer.from(standaloneHtml, "utf8"),
+                fileName: widgetData.fileName || `${kind}_${Date.now()}.html`,
+                mimeType: "text/html;charset=utf-8",
+                caption: `✨ <b>${escapeHtml(resolvedTitle)}</b> (Interactive HTML)`,
+                disableNotification: true,
+              });
+            }
+          } finally {
+            fs.rmSync(rendered.path, { force: true });
+          }
+        }
+      }
+
+      if (!res) {
+        if (miniAppFits) {
+          res = await sendMessage(token, {
+            chatId: target.chatId,
+            threadId: target.threadId,
+            text: previewHtml,
+            disableNotification,
+            replyMarkup: buildInlineKeyboard([[miniAppBtn]]),
+          });
+        } else {
+          deliveryMode = "standalone_html";
+          const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
+          const standaloneHtml = loadViewerHtmlTemplate().replace(
+            "/* __INLINE_PAYLOAD_SLOT__ */",
+            () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+          );
+          res = await sendBufferDocument(token, {
+            chatId: target.chatId,
+            threadId: target.threadId,
+            buffer: Buffer.from(standaloneHtml, "utf8"),
+            fileName: `${kind}_${Date.now()}.html`,
+            mimeType: "text/html;charset=utf-8",
+            caption: previewHtml,
+            disableNotification,
+          });
+        }
       }
 
       if (!res.ok) {
@@ -790,4 +881,12 @@ export {
   unregisterUpdateMiddleware,
   clearRouterExtensions,
   processTelegramUpdate,
+  extractAgentEmbeds,
+  resolveSafeEmbedHtml,
+  extractHtmlReadableText,
+  extractHtmlTitle,
+  wrapAntigravityHtml,
+  findHeadlessBrowser,
+  renderHtmlToPng,
+  buildEmbedViewerPayload,
 };

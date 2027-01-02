@@ -1,8 +1,10 @@
 export type AlertLevel = "none" | "info" | "success" | "warning" | "critical";
 export type MediaKind = "photo" | "document" | "voice" | "audio" | "video" | "video_note";
 export type VoiceReplyMode = "auto" | "always" | "only" | "off";
+export type AgentEmbedMode = "photo_miniapp" | "photo" | "miniapp" | "off";
+export type AgentEmbedTheme = "dark" | "light";
 export type RouteMode = "interactive" | "notifications_only" | "capture_only";
-export type UiWidgetKind = "table" | "chart" | "diff" | "cards" | "form";
+export type UiWidgetKind = "table" | "chart" | "diff" | "cards" | "form" | "html";
 
 export interface BotInfo {
   id: number;
@@ -53,6 +55,8 @@ export interface BridgeEventsConfig {
   errorAlerts: boolean;
   smartActionButtons: boolean;
   paginatedReplies: boolean;
+  agentEmbedMode: AgentEmbedMode;
+  agentEmbedTheme: AgentEmbedTheme;
   voiceReplyOnVoice: boolean;
   voiceReplyMode: VoiceReplyMode;
   acceptIncomingVoice: boolean;
@@ -268,6 +272,9 @@ export interface UiOptions {
   title: string;
   summary?: string;
   data?: Record<string, unknown>;
+  htmlPath?: string;
+  renderPhoto?: boolean;
+  theme?: AgentEmbedTheme;
   gitDiffCwd?: string;
   buttonLabel?: string;
   chatId?: string | number;
@@ -279,7 +286,8 @@ export interface UiOptions {
 
 export interface UiResult {
   ok: boolean;
-  deliveryMode?: "mini_app" | "standalone_html";
+  blocked?: boolean;
+  deliveryMode?: "mini_app" | "standalone_html" | "photo_miniapp" | "photo_standalone_html";
   url?: string | null;
   formId?: string | null;
   messageId?: number | null;
@@ -521,3 +529,72 @@ export declare function processTelegramUpdate(
   dataDir: string,
   update: Record<string, unknown>
 ): Promise<Record<string, unknown>>;
+
+// Generative UI <agent-embed> utilities
+export interface ExtractedAgentEmbed {
+  raw: string;
+  src: string;
+  filePath: string | null;
+}
+
+export interface ExtractAgentEmbedsResult {
+  cleanMarkdown: string;
+  embeds: ExtractedAgentEmbed[];
+}
+
+export interface ResolvedEmbedHtmlResult {
+  ok: boolean;
+  blocked?: boolean;
+  error?: string;
+  filePath?: string;
+  fileName?: string;
+  html?: string;
+  title?: string;
+  readableText?: string;
+  bytes?: number;
+}
+
+export interface RenderHtmlToPngOptions {
+  theme?: AgentEmbedTheme;
+  width?: number;
+  deviceScaleFactor?: number;
+  dataDir?: string;
+  timeoutMs?: number;
+  browserPath?: string;
+  allowTailwindFetch?: boolean;
+}
+
+export interface RenderHtmlToPngResult {
+  ok: boolean;
+  path?: string;
+  width?: number;
+  height?: number;
+  bytes?: number;
+  renderer?: "cdp" | "cli";
+  error?: string;
+}
+
+export declare function extractAgentEmbeds(markdown: string): ExtractAgentEmbedsResult;
+export declare function resolveSafeEmbedHtml(
+  srcOrPath: string,
+  dataDir?: string
+): ResolvedEmbedHtmlResult;
+export declare function extractHtmlReadableText(html: string, maxLen?: number): string;
+export declare function extractHtmlTitle(html: string, fallbackName?: string): string;
+export declare function wrapAntigravityHtml(
+  html: string,
+  options?: { theme?: AgentEmbedTheme; inlineTailwindJs?: string; forIframe?: boolean }
+): string;
+export declare function findHeadlessBrowser(explicitPath?: string): string | null;
+export declare function renderHtmlToPng(
+  html: string,
+  options?: RenderHtmlToPngOptions
+): Promise<RenderHtmlToPngResult>;
+export declare function buildEmbedViewerPayload(options: {
+  html: string;
+  title?: string;
+  summary?: string;
+  fileName?: string;
+  botUsername?: string;
+  theme?: AgentEmbedTheme;
+}): Record<string, unknown>;

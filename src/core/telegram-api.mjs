@@ -259,7 +259,17 @@ function inferUploadMime(fileName, fallback) {
 export async function sendMedia(
   token,
   kind,
-  { chatId, filePath, caption = "", threadId = null, disableNotification = false, parseMode = "HTML", title = "" }
+  {
+    chatId,
+    filePath,
+    caption = "",
+    threadId = null,
+    disableNotification = false,
+    parseMode = "HTML",
+    title = "",
+    replyMarkup = null,
+    replyToMessageId = null,
+  }
 ) {
   if (!fs.existsSync(filePath)) {
     return { ok: false, error: `File not found: ${filePath}` };
@@ -283,8 +293,14 @@ export async function sendMedia(
   if (threadId != null && threadId !== "") {
     form.append("message_thread_id", String(threadId));
   }
+  if (replyToMessageId) {
+    form.append("reply_to_message_id", String(replyToMessageId));
+  }
   if (disableNotification) {
     form.append("disable_notification", "true");
+  }
+  if (replyMarkup) {
+    form.append("reply_markup", JSON.stringify(replyMarkup));
   }
   return telegramRequest(token, spec.method, form, { timeoutMs: 90_000, isFormData: true });
 }
@@ -435,7 +451,17 @@ export async function downloadAttachment(token, msg, uploadsDir, maxSizeMb = 20)
 
 export async function sendBufferDocument(
   token,
-  { chatId, buffer, fileName, mimeType = "text/plain;charset=utf-8", caption = "", threadId = null, disableNotification = false, parseMode = "HTML" }
+  {
+    chatId,
+    buffer,
+    fileName,
+    mimeType = "text/plain;charset=utf-8",
+    caption = "",
+    threadId = null,
+    disableNotification = false,
+    parseMode = "HTML",
+    replyMarkup = null,
+  }
 ) {
   const form = new FormData();
   form.append("chat_id", String(chatId));
@@ -451,6 +477,9 @@ export async function sendBufferDocument(
   }
   if (disableNotification) {
     form.append("disable_notification", "true");
+  }
+  if (replyMarkup) {
+    form.append("reply_markup", JSON.stringify(replyMarkup));
   }
   return telegramRequest(token, "sendDocument", form, { timeoutMs: 60_000, isFormData: true });
 }

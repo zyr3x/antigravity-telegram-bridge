@@ -361,11 +361,17 @@ export function registerUiActions(server, ctx) {
       updateConfig(dataDir, (c) => {
         if (typeof payload.defaultModel === "string") c.defaultModel = payload.defaultModel;
         if (typeof payload.uploadsDir === "string") c.uploadsDir = payload.uploadsDir.trim();
-        const ev = payload.events && typeof payload.events === "object" ? payload.events : {};
+        const ev = payload.events && typeof payload.events === "object" ? { ...payload.events } : {};
         if (ev.voiceReplyMode && ["auto", "always", "only", "off"].includes(ev.voiceReplyMode)) {
           ev.voiceReplyOnVoice = ev.voiceReplyMode !== "off";
         } else if (typeof ev.voiceReplyOnVoice === "boolean" && !ev.voiceReplyMode) {
           ev.voiceReplyMode = ev.voiceReplyOnVoice ? "auto" : "off";
+        }
+        if (ev.agentEmbedMode && !["photo_miniapp", "photo", "miniapp", "off"].includes(ev.agentEmbedMode)) {
+          delete ev.agentEmbedMode;
+        }
+        if (ev.agentEmbedTheme && !["dark", "light"].includes(ev.agentEmbedTheme)) {
+          delete ev.agentEmbedTheme;
         }
         c.events = {
           ...c.events,

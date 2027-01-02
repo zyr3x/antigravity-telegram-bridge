@@ -4,6 +4,12 @@ import path from "node:path";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import {
+  MAX_EMBED_HTML_BYTES,
+  extractHtmlTitle,
+  renderHtmlToPng,
+  resolveSafeEmbedHtml,
+} from "../core/embed.mjs";
+import {
   escapeHtml,
   formatWithLevel,
   splitMarkdownForTelegram,
@@ -625,17 +631,29 @@ export function registerModelTools(server, ctx) {
     {
       title: "Send Interactive Telegram UI",
       description:
-        "Send a rich interactive UI view (sortable/searchable table, bar chart, syntax-highlighted git diff viewer, filterable cards, or interactive parameter form) that opens natively inside Telegram with zero backend servers.",
+        "Send a rich interactive UI view (sortable/searchable table, bar chart, syntax-highlighted git diff viewer, filterable cards, interactive parameter form, or custom Antigravity HTML card/widget) that renders inline and opens natively inside Telegram with zero backend servers.",
       inputSchema: z.object({
-        kind: z.enum(["table", "chart", "diff", "cards", "form"]).describe("Interactive widget type."),
+        kind: z.enum(["table", "chart", "diff", "cards", "form", "html"]).describe("Interactive widget type."),
         title: z.string().describe("Header title shown on the card and inside the Interactive View."),
         summary: z.string().optional().describe("Optional 1-line subtitle."),
         data: z
           .record(z.string(), z.unknown())
           .optional()
           .describe(
-            "Widget data: table={columns:string[], rows:any[][]}; chart={items:{label,value,displayValue?}[]}; diff={patch?:string, files?:{name,additions,deletions,lines}[]}; cards={items:{title,body?,badge?,group?}[]}; form={fields:{name,label?,type?:'text'|'number'|'boolean'|'select',options?:string[],default?:any}[], submitLabel?:string}."
+            "Widget data: table={columns:string[], rows:any[][]}; chart={items:{label,value,displayValue?}[]}; diff={patch?:string, files?:{name,additions,deletions,lines}[]}; cards={items:{title,body?,badge?,group?}[]}; form={fields:{name,label?,type?:'text'|'number'|'boolean'|'select',options?:string[],default?:any}[], submitLabel?:string}; html={html:string, fileName?:string}."
           ),
+        htmlPath: z
+          .string()
+          .optional()
+          .describe("For kind='html': path or file:// URI to a local .html/.htm Generative UI artifact."),
+        renderPhoto: z
+          .boolean()
+          .optional()
+          .describe("For kind='html': render inline Retina PNG photo card when a local browser is available (default true)."),
+        theme: z
+          .enum(["dark", "light"])
+          .optional()
+          .describe("For kind='html': Antigravity CSS token theme for inline PNG card ('dark' or 'light')."),
         gitDiffCwd: z
           .string()
           .optional()
@@ -685,6 +703,45 @@ export function registerModelTools(server, ctx) {
           widgetData.files = parseUnifiedDiffFiles(widgetData.patch);
           delete widgetData.patch;
         }
+      } else if (args.kind === "html") {
+        const sourcePath = args.htmlPath || (typeof widgetData.htmlPath === "string" ? widgetData.htmlPath : "");
+        if (sourcePath) {
+          const resolved = resolveSafeEmbedHtml(sourcePath, dataDir);
+          if (!resolved.ok) {
+            return {
+              isError: true,
+              content: [{ type: "text", text: resolved.error || "Invalid HTML artifact path." }],
+              structuredContent: { kind: "send", ok: false, error: resolved.error },
+            };
+          }
+          widgetData = {
+            html: resolved.html,
+            fileName: resolved.fileName,
+            theme: args.theme || config.events?.agentEmbedTheme || "dark",
+          };
+          if (!title) title = resolved.title;
+          if (!summary) summary = resolved.fileName;
+        } else if (typeof widgetData.html === "string" && widgetData.html.trim()) {
+          if (Buffer.byteLength(widgetData.html, "utf8") > MAX_EMBED_HTML_BYTES) {
+            return {
+              isError: true,
+              content: [{ type: "text", text: `HTML payload exceeds ${Math.round(MAX_EMBED_HTML_BYTES / 1024)} KB limit.` }],
+              structuredContent: { kind: "send", ok: false, error: "HTML payload too large" },
+            };
+          }
+          widgetData = {
+            html: widgetData.html,
+            fileName: typeof widgetData.fileName === "string" ? widgetData.fileName : "card.html",
+            theme: args.theme || config.events?.agentEmbedTheme || "dark",
+          };
+          if (!title) title = extractHtmlTitle(widgetData.html, widgetData.fileName);
+        } else {
+          return {
+            isError: true,
+            content: [{ type: "text", text: "For kind='html', provide htmlPath or data.html." }],
+            structuredContent: { kind: "send", ok: false, error: "Missing HTML content" },
+          };
+        }
       }
 
       const convId = process.env.ANTIGRAVITY_CONVERSATION_ID || null;
@@ -725,34 +782,79 @@ export function registerModelTools(server, ctx) {
 
       let res;
       let deliveryMode = "mini_app";
+      const btnText = args.buttonLabel || "✨ Open Interactive UI";
+      const miniAppFits = viewerUrl.length <= MAX_WEBAPP_URL_LEN;
+      const miniAppBtn = miniAppFits
+        ? isPrivateDm
+          ? { text: btnText, web_app: { url: viewerUrl } }
+          : { text: btnText, url: viewerUrl }
+        : null;
 
-      if (viewerUrl.length <= MAX_WEBAPP_URL_LEN) {
-        const btnText = args.buttonLabel || "✨ Open Interactive UI";
-        const btn = isPrivateDm ? { text: btnText, web_app: { url: viewerUrl } } : { text: btnText, url: viewerUrl };
-        res = await sendMessage(config.botToken, {
-          chatId: target.chatId,
-          threadId: target.threadId,
-          text: previewHtml,
-          disableNotification: silent,
-          replyMarkup: buildInlineKeyboard([[btn]]),
-        });
-      } else {
-        // Fallback for huge payloads (>7.5 KB compressed): self-contained standalone HTML attachment
-        deliveryMode = "standalone_html";
-        const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
-        const standaloneHtml = VIEWER_HTML.replace(
-          "/* __INLINE_PAYLOAD_SLOT__ */",
-          () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
-        );
-        res = await sendBufferDocument(config.botToken, {
-          chatId: target.chatId,
-          threadId: target.threadId,
-          buffer: Buffer.from(standaloneHtml, "utf8"),
-          fileName: `${args.kind}_${Date.now()}.html`,
-          mimeType: "text/html;charset=utf-8",
-          caption: previewHtml,
-          disableNotification: silent,
-        });
+      if (args.kind === "html" && args.renderPhoto !== false) {
+        const rendered = await renderHtmlToPng(widgetData.html, {
+          theme: widgetData.theme || config.events?.agentEmbedTheme || "dark",
+          dataDir,
+        }).catch(() => ({ ok: false }));
+        if (rendered?.ok && rendered.path) {
+          try {
+            deliveryMode = miniAppFits ? "photo_miniapp" : "photo_standalone_html";
+            res = await sendMedia(config.botToken, "photo", {
+              chatId: target.chatId,
+              filePath: rendered.path,
+              caption: `🖼 <b>${escapeHtml(title)}</b>${summary ? `\n<i>${escapeHtml(summary)}</i>` : ""}`,
+              threadId: target.threadId,
+              disableNotification: silent,
+              replyMarkup: miniAppBtn ? buildInlineKeyboard([[miniAppBtn]]) : null,
+            });
+            if (res.ok && !miniAppFits) {
+              const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
+              const standaloneHtml = VIEWER_HTML.replace(
+                "/* __INLINE_PAYLOAD_SLOT__ */",
+                () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+              );
+              await sendBufferDocument(config.botToken, {
+                chatId: target.chatId,
+                threadId: target.threadId,
+                buffer: Buffer.from(standaloneHtml, "utf8"),
+                fileName: widgetData.fileName || `html_${Date.now()}.html`,
+                mimeType: "text/html;charset=utf-8",
+                caption: `✨ <b>${escapeHtml(title)}</b> (Interactive HTML)`,
+                disableNotification: true,
+              });
+            }
+          } finally {
+            fs.rmSync(rendered.path, { force: true });
+          }
+        }
+      }
+
+      if (!res) {
+        if (miniAppFits) {
+          res = await sendMessage(config.botToken, {
+            chatId: target.chatId,
+            threadId: target.threadId,
+            text: previewHtml,
+            disableNotification: silent,
+            replyMarkup: buildInlineKeyboard([[miniAppBtn]]),
+          });
+        } else {
+          // Fallback for huge payloads (>7.5 KB compressed): self-contained standalone HTML attachment
+          deliveryMode = "standalone_html";
+          const safeJson = JSON.stringify(payloadObj).replace(/<\/script>/gi, "<\\/script>");
+          const standaloneHtml = VIEWER_HTML.replace(
+            "/* __INLINE_PAYLOAD_SLOT__ */",
+            () => `window.__INLINE_UI_PAYLOAD__ = ${safeJson};`
+          );
+          res = await sendBufferDocument(config.botToken, {
+            chatId: target.chatId,
+            threadId: target.threadId,
+            buffer: Buffer.from(standaloneHtml, "utf8"),
+            fileName: `${args.kind}_${Date.now()}.html`,
+            mimeType: "text/html;charset=utf-8",
+            caption: previewHtml,
+            disableNotification: silent,
+          });
+        }
       }
 
       if (!res.ok) {

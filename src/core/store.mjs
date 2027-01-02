@@ -28,6 +28,8 @@ export function createDefaultConfig() {
       errorAlerts: true,
       smartActionButtons: true,
       paginatedReplies: true,
+      agentEmbedMode: "photo_miniapp", // "photo_miniapp" | "photo" | "miniapp" | "off"
+      agentEmbedTheme: "dark", // "dark" | "light"
       voiceReplyOnVoice: true,
       voiceReplyMode: "auto", // "auto" | "always" | "only" | "off"
       acceptIncomingVoice: true,

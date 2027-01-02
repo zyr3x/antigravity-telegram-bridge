@@ -15,3 +15,4 @@ Use `.agents/features/FR-TEMPLATE.md` when drafting a new blueprint and update t
 | ID | Title | Status | Tags | Target Release | File |
 | --- | --- | --- | --- | --- | --- |
 | `FR-001` | Modular Submodule Decomposition & Extensible Zero-Dependency SDK | `done` | `architecture`, `modularity`, `sdk` | `v2.5.0` | `.agents/features/FR-001-modular-architecture-and-sdk.md` |
+| `FR-002` | Generative UI `<agent-embed>` Support (Inline PNG Cards + Sandboxed Mini App) | `done` | `feature`, `ui`, `hooks`, `mini-app`, `security` | `v2.6.0` | `.agents/features/FR-002-agent-embed-generative-ui.md` |

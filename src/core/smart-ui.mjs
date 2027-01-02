@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import zlib from "node:zlib";
+import { extractHtmlReadableText } from "./embed.mjs";
 import { escapeHtml } from "./formatter.mjs";
 
 export const DEFAULT_VIEWER_URL = "https://zyr3x.github.io/antigravity-telegram-bridge/view.html";
@@ -204,6 +205,7 @@ export function renderWidgetTelegramPreview(spec) {
     diff: "🧩",
     cards: "🗂",
     form: "🎛",
+    html: "🖼",
   };
   const lines = [`${icons[kind] || "✨"} <b>${escapeHtml(title || "Interactive View")}</b>`];
   if (summary) lines.push(escapeHtml(summary));
@@ -247,6 +249,20 @@ export function renderWidgetTelegramPreview(spec) {
     const fields = Array.isArray(data.fields) ? data.fields : [];
     lines.push("");
     lines.push(`<i>${fields.length} interactive field(s) — open below to configure &amp; submit</i>`);
+  } else if (kind === "html") {
+    const readable = extractHtmlReadableText(data.html || "", 700);
+    if (readable) {
+      const previewLines = readable
+        .split("\n")
+        .filter((ln) => ln.trim() && ln.trim() !== String(title || "").trim())
+        .slice(0, 6);
+      if (previewLines.length > 0) {
+        lines.push("");
+        for (const ln of previewLines) {
+          lines.push(escapeHtml(ln.slice(0, 140)));
+        }
+      }
+    }
   }
 
   return lines.join("\n");

@@ -25,16 +25,18 @@ from the **Plugins** sidebar or side panel).
 2. **Never call `telegram_send` just to repeat your final answer** in a bound
    conversation — the `Stop` lifecycle hook automatically formats and delivers
    your final response to Telegram with **0 extra tool calls**, including
-   single-message pagination (`◀ Prev · Next ▶` + `📥 Full .md`) and smart
+   single-message pagination (`◀ Prev · Next ▶` + `📥 Full .md`), smart
    inline buttons (`✅ Proceed` / `✏️ Revise` on Plans, clickable `Option A–D`
-   chips on questions, and `📊 Git Diff` on code changes).
+   chips on questions, and `📊 Git Diff` on code changes), and automatic inline
+   Retina PNG + Mini App rendering of `<agent-embed src="file:///...html">`
+   Generative UI cards.
 3. Use MCP tools only for explicit actions:
    - `open_dashboard` — open the interactive Setup Wizard, Capture Inbox,
      Multi-Chat / Forum Topic Router, Event Hook Controls, and Live Feed.
    - `telegram_ui` — deliver a rich interactive UI view (`table`, `chart`,
-     `diff`, `cards`, or `form`) directly inside Telegram via a zero-server
-     Mini App / WebView (compressed inside URL `#hash`, with automatic offline
-     `.html` fallback for large payloads).
+     `diff`, `cards`, `form`, or `html`) directly inside Telegram via inline
+     Retina PNG card and/or zero-server Mini App / WebView (compressed inside
+     URL `#hash`, with automatic offline `.html` fallback for large payloads).
    - `telegram_send` — send proactive alerts, synthesized playable Telegram voice
      messages (`ttsText` + optional `ttsVoice` / `ttsStyle` via Gemini 3.8 Flash
      TTS or zero-key local neural Opus TTS), or attach voice/audio/video/photo/file
@@ -58,6 +60,7 @@ from the **Plugins** sidebar or side panel).
   - `"diff"` — `gitDiffCwd: "/path/to/repo"` (or `files`) for syntax-colored collapsible git diffs
   - `"cards"` — `items: [{ title, body, badge, group }]` with group filter chips
   - `"form"` — `fields: [{ name, label, type, options, default }]` for 1-tap multi-field user input back into the conversation
+  - `"html"` — `htmlPath: "/path/to/card.html"` (or `data: { html }`) for custom Antigravity Generative UI Tailwind cards & interactive widgets (rendered as inline Retina PNG + sandboxed Mini App)
 - **Multi-chat / Forum Topics**:
   Call `telegram_routes` (`list` / `bind` / `create_topic`) or `open_dashboard`
   (tab `"routes"`). Routes support three modes: `interactive` (2-way),
