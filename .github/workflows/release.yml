@@ -36,6 +36,7 @@ jobs:
           - **Generative UI `<agent-embed>` Cards (Inline Retina PNG + Sandboxed Mini App):** Automatically detects Antigravity inline HTML artifacts (`<agent-embed src="file:///...html">`) in the `Stop` hook, renders tightly-cropped 2x Retina PNG cards with Antigravity semantic theme tokens (`dark`/`light`) via a zero-dependency network-isolated Chromium renderer (with local Tailwind cache & readable text fallback), and attaches a sandboxed `✨ Open Interactive View` Mini App button + `telegram_ui(kind="html")`.
           - **Modular Architecture & Zero-Dependency Typed SDK (`telegram-bridge/sdk`):** Clean submodule decomposition (`router/*`, `mcp/*`, `ui/views/*`, `core/embed.mjs`, `core/security.mjs`) with full TypeScript `.d.ts` parity and a `0`-token custom slash-command & update-middleware registry.
           - **Bidirectional Opus Voice, Video Circles & Speech Synthesis (`sendVoice` + TTS):** Native `.ogg` Opus voice & `video_note` ingestion plus 48 kHz Opus voice replies via **Gemini 3.8 Flash TTS** or **Zero-Key Local OS Neural TTS + FFmpeg Opus**.
+          - **30-Second Narrated Demo & Forum Hub Guide:** Watch the full 30-second product walkthrough with studio Gemini TTS narration and read the step-by-step Forum Group setup guide on the [Live Showcase Site](https://zyr3x.github.io/antigravity-telegram-bridge/#forum-hub).
 
           ### Quick Install
           ```bash

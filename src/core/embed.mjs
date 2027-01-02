@@ -779,8 +779,13 @@ export async function renderHtmlToPng(
     fs.rmSync(outPath, { force: true });
     return { ok: false, error: err?.message || String(err) };
   } finally {
-    fs.rmSync(cdpProfileDir, { recursive: true, force: true });
-    fs.rmSync(cliProfileDir, { recursive: true, force: true });
+    for (const dir of [cdpProfileDir, cliProfileDir]) {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
+      } catch {
+        // Best-effort temp profile cleanup (Chromium child helper may still flush on SIGKILL)
+      }
+    }
   }
 }
 
