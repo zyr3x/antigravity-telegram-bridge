@@ -1240,7 +1240,7 @@
       <div class="wrap hero-inner">
         <div class="badge">
           <span class="pulse-dot" aria-hidden="true"></span>
-          Antigravity Plugin · v2.5 · Modular SDK · 0 Idle Tokens
+          Antigravity Plugin · v2.7 · Forum Hub &amp; Generative UI · 0 Idle Tokens
         </div>
         <h1>
           Turn Telegram into a <span class="grad-text">zero-server UI, voice &amp; multi-chat cockpit</span>
@@ -1273,7 +1273,7 @@
         </div>
 
         <div class="hero-meta-links">
-          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/releases/latest">Latest Release v2.5.0 ↗</a>
+          <a href="https://github.com/zyr3x/antigravity-telegram-bridge/releases/latest">Latest Release v2.7.0 ↗</a>
           <a href="antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/telegram-bridge">Open in Antigravity ↗</a>
           <a href="privacy.html">Local-First Privacy</a>
         </div>
@@ -1540,7 +1540,7 @@
             <thead>
               <tr>
                 <th scope="col">Capability</th>
-                <th scope="col" class="col-highlight">Bridge for Telegram v2.5</th>
+                <th scope="col" class="col-highlight">Bridge for Telegram v2.7</th>
                 <th scope="col">LLM Cron Polling</th>
                 <th scope="col">Cloud Webhooks</th>
               </tr>
@@ -1548,31 +1548,31 @@
             <tbody>
               <tr>
                 <td><strong>Idle Token Cost</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">0 tokens (Sidecar)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.7"><span class="good-pill">0 tokens (Sidecar)</span></td>
                 <td data-label="Cron Polling">50k–200k+ tok/day</td>
                 <td data-label="Webhooks">0 tokens</td>
               </tr>
               <tr>
                 <td><strong>Server / Domain</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">None (100% Local)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.7"><span class="good-pill">None (100% Local)</span></td>
                 <td data-label="Cron Polling">None</td>
                 <td data-label="Webhooks">VPS + HTTPS / tunnel</td>
               </tr>
               <tr>
                 <td><strong>Reply Delivery</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">0 tool calls (Stop Hook)</span></td>
+                <td class="col-highlight" data-label="Bridge v2.7"><span class="good-pill">0 tool calls (Stop Hook)</span></td>
                 <td data-label="Cron Polling">Extra MCP call / turn</td>
                 <td data-label="Webhooks">Extra relay hop</td>
               </tr>
               <tr>
                 <td><strong>Interactive UI</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">Zero-Server #hash Apps</span></td>
+                <td class="col-highlight" data-label="Bridge v2.7"><span class="good-pill">PNG Cards + #hash Apps</span></td>
                 <td data-label="Cron Polling">Plain text walls</td>
                 <td data-label="Webhooks">Hosted web backend</td>
               </tr>
               <tr>
                 <td><strong>Voice &amp; Circles</strong></td>
-                <td class="col-highlight" data-label="Bridge v2.5"><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
+                <td class="col-highlight" data-label="Bridge v2.7"><span class="good-pill">48 kHz Opus + Neural TTS</span></td>
                 <td data-label="Cron Polling"><span class="cell-val">Raw <code>.oga</code> failure</span></td>
                 <td data-label="Webhooks">External STT/TTS API</td>
               </tr>
@@ -1585,12 +1585,12 @@
             <h3>0-Token Local Telegram Commands</h3>
             <p>Handled instantaneously by the local Sidecar without waking the LLM:</p>
             <ul class="cmd-list">
-              <li><code>/menu · /status</code> <span>In-place control panel (Chats, Model, Voice, Mute)</span></li>
-              <li><code>/chats · /join</code> <span>Paginated browser up to 60 sessions (◀ / ▶ / Back)</span></li>
+              <li><code>/menu · /status</code> <span>In-place control panel (Projects, Chats, Model, Voice, Mute)</span></li>
+              <li><code>/projects</code> <span>Pick Antigravity project &amp; filter or spawn project-scoped chats</span></li>
+              <li><code>/chats · /sync_topics</code> <span>Open chats as Forum Topics &amp; sync topic titles 1:1</span></li>
               <li><code>/voice [mode]</code> <span><code>auto</code>, <code>off</code> (Text Only), <code>always</code>, <code>only</code></span></li>
               <li><code>/model [id]</code> <span>Paginated picker for live <code>agy models</code> catalog</span></li>
-              <li><code>/new · /leave</code> <span>Start a fresh session or detach from current chat</span></li>
-              <li><code>/bind · /mute</code> <span>Bind Forum Topics or mute notifications</span></li>
+              <li><code>/new · /leave</code> <span>Spawn a new topic chat (in #General) or detach in DM</span></li>
             </ul>
           </div>
 
@@ -1599,7 +1599,7 @@
             <p>Compact schemas keep prompt overhead minimal while unlocking full rich media:</p>
             <ul class="cmd-list">
               <li><code>open_dashboard</code> <span>5-tab live MCP App Dashboard (<code>ui://</code>)</span></li>
-              <li><code>telegram_ui</code> <span>Mini App <code>table</code>, <code>chart</code>, <code>diff</code>, <code>cards</code>, <code>form</code></span></li>
+              <li><code>telegram_ui</code> <span>Mini App <code>table</code>, <code>chart</code>, <code>diff</code>, <code>cards</code>, <code>form</code>, <code>html</code></span></li>
               <li><code>telegram_send</code> <span>Proactive alerts, <code>ttsText</code> voice synthesis &amp; media</span></li>
               <li><code>telegram_ask</code> <span>Inline-button human-in-the-loop sign-offs</span></li>
               <li><code>telegram_routes</code> <span>List routes, bind sessions &amp; create Forum Topics</span></li>
@@ -1636,7 +1636,7 @@
 });
 
 <span class="sdk-cm">// 2. Speak back as a 48 kHz Ogg Opus waveform bubble</span>
-<span class="sdk-kw">await</span> bridge.<span class="sdk-fn">speak</span>({ text: <span class="sdk-str">"Release v2.5.0 is green with 20/20 tests passing."</span> });
+<span class="sdk-kw">await</span> bridge.<span class="sdk-fn">speak</span>({ text: <span class="sdk-str">"Release v2.7.0 is green with 31/31 tests passing."</span> });
 
 <span class="sdk-cm">// 3. Register a custom 0-token slash command (authorized admins only)</span>
 <span class="sdk-kw">const</span> off = bridge.<span class="sdk-fn">registerCommand</span>(<span class="sdk-str">"health"</span>, <span class="sdk-kw">async</span> ({ reply }) =&gt; {

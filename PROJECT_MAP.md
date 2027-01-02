@@ -1,4 +1,4 @@
-# PROJECT_MAP.md — Bridge for Telegram (`v2.6.0`)
+# PROJECT_MAP.md — Bridge for Telegram (`v2.7.0`)
 
 Fast 1-read architecture, module index, ownership boundaries, and verification guide for `antigravity-telegram-bridge`.
 
@@ -72,7 +72,7 @@ Telegram Bot API (api.telegram.org)
 
 | File | Lines | Built Artifact / Role |
 | --- | --- | --- |
-| `src/mcp-server.mjs` | 133 | Lean entrypoint (`SERVER_VERSION = "2.4.0"`, `createMcpServer()`, `ui://` resources, `isBlockedMediaPath` re-export, symlink-safe direct execution) → `scripts/mcp-server.mjs` |
+| `src/mcp-server.mjs` | 133 | Lean entrypoint (`SERVER_VERSION = "2.7.0"`, `createMcpServer()`, `ui://` resources, `isBlockedMediaPath` re-export, symlink-safe direct execution) → `scripts/mcp-server.mjs` |
 | `src/mcp/snapshot.mjs` | 242 | `createSnapshotController({ dataDir, version })` (`buildSnapshot`, `triggerBackgroundModelDiscovery`, `pollUpdatesOnceIfUnowned`, `resolveTargetRoute`, `syncBotCommandsOnce`) |
 | `src/mcp/tools.mjs` | 809 | `registerModelTools(server, ctx)` (`open_dashboard`, `telegram_send`, `telegram_ask`, `telegram_routes`, `telegram_ui`) |
 | `src/mcp/ui-actions.mjs` | 666 | `registerUiActions(server, ctx)` (app-only `ui_action` controller with 18 dashboard actions) |

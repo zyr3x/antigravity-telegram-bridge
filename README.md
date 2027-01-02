@@ -27,10 +27,13 @@ Rather than duplicating single-user mobile remote control, **Bridge for Telegram
 
 - **Zero Idle Tokens (100% Event-Driven):** A lightweight Node.js **Sidecar** daemon uses native Telegram `getUpdates` long-polling (`0` LLM tokens while idle) and handles `/chats`, `/join`, `/leave`, `/new`, `/model`, `/status`, `/bind`, `/mute`, and `/unmute` locally. Native **Lifecycle Hooks** (`Stop`, `PreToolUse`, `PostToolUse`, `SessionStart`) auto-deliver final responses and live tool progress directly from transcripts with **zero extra agent tool calls**.
 - **20-Second 1-Tap Pairing (No `@userinfobot`, No `.env`):** Open **Bridge for Telegram** in the Antigravity sidebar, paste your `@BotFather` token, and click one deep link (`t.me/<bot>?start=pair_XXXX`). Tap **Start** in Telegram — your account is paired, commands are registered, and your first route is live.
-- **Multi-Chat &amp; Telegram Forum Topics:** Map Telegram Supergroup Forum Topics **1:1 to isolated Antigravity conversations** (`#backend`, `#frontend`, `#devops`, `#qa`). Each route supports its own **model tier** (`inherit`, `flash_lite`, `flash`, `pro`) and **mode**:
-  - `interactive` — full 2-way agent workstream + **Reply-to-Route** (reply to any older bot message to steer that exact conversation)
-  - `capture_only` — zero-token mobile intake inbox
-  - `notifications_only` — 1-way team/CI alert channel with Quiet Hours
+- **Forum Topic Hub &amp; Antigravity Project Picker (`/projects`, `#General` → 1 Topic = 1 Chat):**
+  - **Auto-Spawn Topics Named After Bound Chats:** In Telegram Forum Supergroups, `#General` acts as your zero-token workspace hub. Pick a project with `/projects`, filter chats by project, tap an existing chat in `/chats` to jump straight into its open topic (`📌 ↗️`) or auto-create a new topic named identically to the bound Antigravity chat (`➕`), or send any prompt / `/new <task>` in `#General` to spin up a fresh topic + project-scoped conversation automatically.
+  - **Strict 1:1 Sub-Topic Lock &amp; Name Sync:** Sub-topics stay locked `1:1` to their bound conversation (blocking accidental chat switches inside sub-topics with a 1-tap `↗️ Open #General` link), and `/sync_topics` renames existing topics via `editForumTopic` to match their bound Antigravity chat titles. Configurable in **Dashboard → Events** (`events.forumTopicHub`) or 1-tap from `#General` `/menu`.
+  - **Per-Route Modes &amp; Model Tiers:** Each route supports its own **model tier** (`inherit`, `flash_lite`, `flash`, `pro`, or any live `agy models` ID) and **mode**:
+    - `interactive` — full 2-way agent workstream + **Reply-to-Route** (reply to any older bot message to steer that exact conversation)
+    - `capture_only` — zero-token mobile intake inbox
+    - `notifications_only` — 1-way team/CI alert channel with Quiet Hours
 - **Capture-to-Prompt Inbox (Native Side Panel):** Snap a whiteboard photo, forward a client PDF, or record a voice note into Telegram → open the **Bridge for Telegram** side panel and click **Attach to Prompt** to inject it straight into your active Antigravity conversation as a native context pill, or launch a background agent task in one click.
 - **Interactive Telegram UI Replies &amp; Mini App Views (`telegram_ui` + Smart Cards):**
   - **Zero-Token Smart Reply Cards:** Long responses collapse into a single flip-page reader (`◀ Prev · 📄 1/N · Next ▶` + `📥 Full .md`), while Plans, multi-option questions, and code edits automatically gain `✅ Proceed` / `✏️ Revise`, `Option A–D`, and `📊 Git Diff` buttons with **0 extra LLM calls**.
@@ -84,8 +87,10 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 | Command | Action |
 | --- | --- |
-| `/menu` · `/status` | Interactive in-place control panel (Chats, Model, Voice Mode, Mute, New/Leave) |
-| `/chats` · `/join` | Paginated conversation browser (`◀ Prev · Next ▶` + `⬅️ Back`) across up to 60 sessions |
+| `/menu` · `/status` | Interactive in-place control panel (Projects, Chats, Model, Voice Mode, Mute, Topic Lock) |
+| `/projects` | Browse Antigravity projects, filter `/chats` by project &amp; target new chats/topics to a specific project |
+| `/chats` · `/join` | Paginated conversation browser (`◀ Prev · Next ▶`); in Forum `#General`, jumps to open topics or auto-creates a topic named after the chat |
+| `/sync_topics` | Rename bound Telegram Forum Topics (`editForumTopic`) to match their Antigravity conversation titles |
 | `/voice [mode]` | Configure voice replies per chat (`auto` Voice→Voice, `off` Text-Only, `always`, `only` Voice Bubble) |
 | `/leave` | Unsubscribe &amp; detach from the current conversation |
 | `/new [title]` | Start a fresh Antigravity conversation |

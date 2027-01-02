@@ -16,7 +16,7 @@ import { DASHBOARD_HTML, STATUS_CARD_HTML } from "./ui/generated-html.mjs";
 
 export { isBlockedMediaPath } from "./core/security.mjs";
 
-const SERVER_VERSION = "2.6.0";
+const SERVER_VERSION = "2.7.0";
 const DASHBOARD_URI = "ui://telegram-bridge/dashboard.html";
 const CARD_URI = "ui://telegram-bridge/status-card.html";
 

@@ -815,7 +815,7 @@ console.log(JSON.stringify({ response: { newConversation: { conversationId: "999
     assert.ok(fs.existsSync(synth.path));
 
     const sent = await sendMedia("7123456:AAHmock", "voice", {
-      chatId: "182609777",
+      chatId: "9001001",
       filePath: dl.localPath,
     });
     assert.equal(sent.ok, true);

@@ -9,7 +9,7 @@ description: >-
   notifications, alerts, routing, or interactive approvals.
 ---
 
-# Bridge for Telegram (v2.6 — Event-Driven, Generative UI Cards, Voice & Zero Idle Tokens)
+# Bridge for Telegram (v2.7 — Forum Topic Hub, /projects, Generative UI Cards & Zero Idle Tokens)
 
 Bridge for Telegram connects Antigravity to Telegram using a background **Sidecar**
 long-polling daemon, zero-token **Lifecycle Hooks**, zero-server **Telegram Mini
