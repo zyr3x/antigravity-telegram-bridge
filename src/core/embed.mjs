@@ -489,7 +489,10 @@ async function renderViaCdp({ browserPath, wrappedHtml, width, deviceScaleFactor
       "--no-first-run",
       "--mute-audio",
       "--hide-scrollbars",
+      "--disable-crash-reporter",
+      "--disable-breakpad",
       "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+      "--remote-debugging-address=127.0.0.1",
       "--remote-debugging-port=0",
       `--user-data-dir=${tmpProfileDir}`,
       "about:blank",
@@ -499,16 +502,22 @@ async function renderViaCdp({ browserPath, wrappedHtml, width, deviceScaleFactor
 
   let ws = null;
   try {
-    const { port } = await waitForDevToolsPort(proc, Math.min(6000, timeoutMs));
+    const { port } = await waitForDevToolsPort(proc, Math.min(8000, timeoutMs));
     let pageTarget = null;
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const listRes = await fetch(`http://127.0.0.1:${port}/json/list`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      const targets = await listRes.json();
-      pageTarget = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl) || targets[0] || null;
-      if (pageTarget?.webSocketDebuggerUrl) break;
-      await new Promise((r) => setTimeout(r, 60));
+    for (let attempt = 0; attempt < 15; attempt++) {
+      try {
+        const listRes = await fetch(`http://127.0.0.1:${port}/json/list`, {
+          signal: AbortSignal.timeout(3000),
+        });
+        if (listRes.ok) {
+          const targets = await listRes.json();
+          pageTarget = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl) || targets[0] || null;
+          if (pageTarget?.webSocketDebuggerUrl) break;
+        }
+      } catch {
+        // Browser HTTP DevTools endpoint may still be binding; retry briefly
+      }
+      await new Promise((r) => setTimeout(r, 80));
     }
     if (!pageTarget?.webSocketDebuggerUrl) {
       throw new Error("No page target exposed by headless browser");
@@ -655,26 +664,35 @@ async function renderViaCliFallback({ browserPath, wrappedHtml, width, deviceSca
   const htmlPath = path.join(tmpProfileDir, "card.html");
   fs.writeFileSync(htmlPath, wrappedHtml, { mode: 0o600 });
 
-  await execFileAsync(
-    browserPath,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--disable-background-networking",
-      "--disable-extensions",
-      "--hide-scrollbars",
-      "--host-resolver-rules=MAP * ~NOTFOUND",
-      `--user-data-dir=${tmpProfileDir}`,
-      `--window-size=${width},520`,
-      `--force-device-scale-factor=${deviceScaleFactor}`,
-      "--virtual-time-budget=2000",
-      `--screenshot=${outPath}`,
-      `file://${htmlPath}`,
-    ],
-    { timeout: timeoutMs }
-  );
+  try {
+    await execFileAsync(
+      browserPath,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-background-networking",
+        "--disable-extensions",
+        "--no-first-run",
+        "--disable-crash-reporter",
+        "--disable-breakpad",
+        "--hide-scrollbars",
+        "--host-resolver-rules=MAP * ~NOTFOUND",
+        `--user-data-dir=${tmpProfileDir}`,
+        `--window-size=${width},520`,
+        `--force-device-scale-factor=${deviceScaleFactor}`,
+        "--virtual-time-budget=2000",
+        `--screenshot=${outPath}`,
+        `file://${htmlPath}`,
+      ],
+      { timeout: timeoutMs }
+    );
+  } catch (err) {
+    if (!fs.existsSync(outPath) || fs.statSync(outPath).size < 100) {
+      throw err;
+    }
+  }
 
   if (!fs.existsSync(outPath)) {
     throw new Error("Headless CLI did not write PNG output");
