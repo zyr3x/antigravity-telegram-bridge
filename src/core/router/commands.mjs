@@ -25,10 +25,12 @@ import {
 import {
   VOICE_MODE_LABELS,
   deriveRouteLabel,
+  getMergedProjects,
   getMergedSessions,
   recordLocalCommandStat,
   sendChatsPicker,
   sendModelsPicker,
+  sendProjectsPicker,
   sendStatusMessage,
   sendVoiceSettingsPicker,
 } from "./menus.mjs";
@@ -158,7 +160,8 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       text: [
         "<b>🔗 Bridge for Telegram Commands</b> <i>(0 LLM tokens)</i>",
         "",
-        "• <code>/menu</code> or <code>/status</code> — interactive control panel (Chats, Model, Voice, Mute)",
+        "• <code>/menu</code> or <code>/status</code> — interactive control panel (Projects, Chats, Model, Voice, Mute)",
+        "• <code>/projects</code> — browse Antigravity projects &amp; pick target for new chats/topics",
         "• <code>/chats</code> or <code>/join</code> — browse all conversations with ◀ Prev / Next ▶",
         "• <code>/voice [auto|off|always|only]</code> — configure or mute voice replies",
         "• <code>/model [id]</code> — browse &amp; pick Antigravity models",
@@ -231,6 +234,79 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
       return { handled: true, localCommand: cmd };
     }
     await sendVoiceSettingsPicker(dataDir, config, chatId, threadId, route);
+    return { handled: true, localCommand: cmd };
+  }
+
+  if (cmd === "projects" || cmd === "project") {
+    recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        action: "switch",
+      });
+      return { handled: true, localCommand: cmd, topicLocked: true };
+    }
+    if (arg) {
+      const norm = arg.toLowerCase().trim();
+      if (norm === "auto" || norm === "default" || norm === "clear") {
+        updateConfig(dataDir, (cfg) => {
+          const target = cfg.routes.find((r) => r.id === route.id);
+          if (target) {
+            target.projectId = "";
+            target.projectName = "";
+          }
+          return cfg;
+        });
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text: "🌐 Project reset to <b>Auto (App Default)</b>.",
+        });
+        return { handled: true, localCommand: cmd, projectId: "" };
+      }
+      const projects = await getMergedProjects(dataDir, 80);
+      let picked = null;
+      if (/^\d+$/.test(norm)) {
+        picked = projects[Number(norm) - 1] || null;
+      } else {
+        picked =
+          projects.find((p) => p.name.toLowerCase() === norm || p.id.toLowerCase().startsWith(norm)) ||
+          projects.find((p) => p.name.toLowerCase().includes(norm)) ||
+          null;
+      }
+      if (picked) {
+        updateConfig(dataDir, (cfg) => {
+          const target = cfg.routes.find((r) => r.id === route.id);
+          if (target) {
+            target.projectId = picked.id;
+            target.projectName = picked.name;
+          }
+          return cfg;
+        });
+        await sendMessage(config.botToken, {
+          chatId,
+          threadId,
+          text:
+            `📁 <b>Active Project:</b> <b>${escapeHtml(picked.name)}</b> (<code>${escapeHtml(picked.id.slice(0, 8))}</code>)\n` +
+            `New chats${forum.enabled && forum.isGeneral ? " &amp; topics from #General" : ""} will be created inside this project.`,
+          replyMarkup: buildInlineKeyboard([
+            [
+              { text: `📋 Chats in ${picked.name.slice(0, 22)}`, callback_data: `chpj:${picked.id.slice(0, 18)}:0` },
+              { text: "➕ New Chat", callback_data: "act:new" },
+            ],
+            [
+              { text: "📁 All Projects", callback_data: "act:projects" },
+              { text: "⬅️ Menu", callback_data: "act:menu" },
+            ],
+          ]),
+        });
+        return { handled: true, localCommand: cmd, projectId: picked.id, projectName: picked.name };
+      }
+    }
+    await sendProjectsPicker(dataDir, config, chatId, threadId, route, { page: 0, forum });
     return { handled: true, localCommand: cmd };
   }
 
@@ -494,6 +570,8 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
         topicTitle: arg.slice(0, 64),
         model: route.model,
         voiceMode: route.voiceMode,
+        projectId: route.projectId || "",
+        projectName: route.projectName || "",
       });
       if (!created.ok) {
         await sendMessage(config.botToken, {
@@ -503,11 +581,12 @@ export async function handleLocalCommand(dataDir, config, msg, route, parsed) {
         });
         return { handled: true, localCommand: cmd, error: created.error };
       }
+      const projNote = route.projectName ? ` in <b>📁 ${escapeHtml(route.projectName)}</b>` : "";
       await sendMessage(config.botToken, {
         chatId,
         threadId,
         replyToMessageId: msg.message_id || null,
-        text: `✨ Created topic <b>#${escapeHtml(created.topicName)}</b> — starting Antigravity chat inside.`,
+        text: `✨ Created topic <b>#${escapeHtml(created.topicName)}</b>${projNote} — starting Antigravity chat inside.`,
         replyMarkup: created.topicUrl
           ? buildInlineKeyboard([[{ text: `↗️ Open #${created.topicName.slice(0, 28)}`, url: created.topicUrl }]])
           : null,

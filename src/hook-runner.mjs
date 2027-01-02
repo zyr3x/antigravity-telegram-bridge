@@ -99,6 +99,7 @@ async function handleSessionStart(dataDir, payload) {
       title: prev.title || titleGuess,
       cwd,
       workspacePaths: payload.workspacePaths || prev.workspacePaths || [],
+      projectId: payload.projectId || process.env.ANTIGRAVITY_PROJECT_ID || prev.projectId || "",
       modelName: payload.modelName || prev.modelName || "",
       status: "active",
       lastActiveAt: new Date().toISOString(),

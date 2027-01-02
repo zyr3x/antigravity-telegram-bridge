@@ -111,6 +111,7 @@ Telegram Bot API (api.telegram.org)
 | `tests/sdk.test.mjs` (507 L) | 5 SDK & extension tests (`createTelegramBridge`, `isBlockedMediaPath`, `ui()` DM/group/standalone fallback, custom commands & middlewares, `.d.ts` & `package.json` export parity) |
 | `tests/embed.test.mjs` (335 L) | 6 `<agent-embed>` tests (code-block-safe extraction, security/extension/size guards, theme wrap & `#p=` roundtrip, live Chromium Retina PNG render, `Stop` hook delivery modes, SDK `ui(kind='html')`) |
 | `tests/forum-hub.test.mjs` (340 L) | 4 Forum Topic Hub tests (`threadId=1` normalization, `#General` auto-spawn & jump reuse, sub-topic 1:1 lock, `/sync_topics` rename, direct `#General` prompt spawn) |
+| `tests/projects.test.mjs` (215 L) | Project discovery (`getMergedProjects`), `/projects` picker, project-filtered `/chats`, and `projectId`-scoped conversation/topic creation |
 | `.github/workflows/{validate,release}.yml` | CI bundle-parity + test gate and automated GitHub Release publisher on `v*` tags |
 
 - **Runtime Data (`PLUGIN_DATA`):** `config.json` (`0600`), `state.json` (`0600`), `events.jsonl` (`0600`), `poller.lock.json` (`0600`), `uploads/`.

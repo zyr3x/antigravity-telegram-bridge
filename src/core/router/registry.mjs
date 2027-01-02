@@ -5,7 +5,8 @@
  */
 
 export const BOT_COMMANDS = [
-  { command: "menu", description: "Interactive control panel (Chats, Model, Voice)" },
+  { command: "menu", description: "Interactive control panel (Chats, Projects, Model, Voice)" },
+  { command: "projects", description: "Pick Antigravity project for new chats & topics" },
   { command: "chats", description: "Browse & join Antigravity conversations (paginated)" },
   { command: "voice", description: "Voice reply mode (Auto, Always, Voice-Only, Off)" },
   { command: "model", description: "Switch AI model for this chat/topic" },

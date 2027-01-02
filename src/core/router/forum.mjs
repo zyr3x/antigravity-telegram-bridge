@@ -121,7 +121,7 @@ export function findExistingTopicRouteForConversation(config, chatId, conversati
 export async function openConversationAsForumTopic(
   dataDir,
   config,
-  { chatId, groupTitle = "", chatUsername = "", conversationId, title, model = "", voiceMode = "" }
+  { chatId, groupTitle = "", chatUsername = "", conversationId, title, model = "", voiceMode = "", projectId = "", projectName = "" }
 ) {
   const freshCfg = loadConfig(dataDir);
   const existing = findExistingTopicRouteForConversation(freshCfg, chatId, conversationId);
@@ -168,6 +168,8 @@ export async function openConversationAsForumTopic(
     mode: "interactive",
     conversationId,
     workspacePath: "",
+    ...(projectId ? { projectId } : {}),
+    ...(projectName ? { projectName } : {}),
     model: model || freshCfg.defaultModel || "inherit",
     ...(voiceMode ? { voiceMode } : {}),
     autoReply: true,
@@ -230,7 +232,7 @@ export async function openConversationAsForumTopic(
 export async function createTopicRouteForNewChat(
   dataDir,
   config,
-  { chatId, groupTitle = "", chatUsername = "", topicTitle, model = "", voiceMode = "" }
+  { chatId, groupTitle = "", chatUsername = "", topicTitle, model = "", voiceMode = "", projectId = "", projectName = "" }
 ) {
   const freshCfg = loadConfig(dataDir);
   const topicName = sanitizeTopicName(topicTitle, "New Antigravity Chat");
@@ -264,6 +266,8 @@ export async function createTopicRouteForNewChat(
     mode: "interactive",
     conversationId: null,
     workspacePath: "",
+    ...(projectId ? { projectId } : {}),
+    ...(projectName ? { projectName } : {}),
     model: model || freshCfg.defaultModel || "inherit",
     ...(voiceMode ? { voiceMode } : {}),
     autoReply: true,

@@ -34,6 +34,10 @@ export interface TelegramRoute {
   mode: RouteMode;
   conversationId: string | null;
   workspacePath?: string;
+  projectId?: string;
+  projectName?: string;
+  isForum?: boolean;
+  chatUsername?: string;
   model?: string;
   voiceMode?: VoiceReplyMode;
   autoReply?: boolean;

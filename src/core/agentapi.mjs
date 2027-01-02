@@ -116,7 +116,7 @@ export function cleanAgentApiError(raw) {
     .trim();
 }
 
-async function runAgentApi(subArgs, { stripProjectEnv = false } = {}) {
+async function runAgentApi(subArgs, { stripProjectEnv = false, projectId = null } = {}) {
   const inv = resolveAgentApiInvocation();
   if (!inv) {
     return {
@@ -125,7 +125,9 @@ async function runAgentApi(subArgs, { stripProjectEnv = false } = {}) {
     };
   }
   const env = { ...process.env };
-  if (stripProjectEnv) {
+  if (projectId) {
+    env.ANTIGRAVITY_PROJECT_ID = String(projectId);
+  } else if (stripProjectEnv) {
     delete env.ANTIGRAVITY_PROJECT_ID;
   }
   try {
@@ -201,15 +203,47 @@ export async function listAntigravityConversations({ pageSize = 25 } = {}) {
 
 export async function createAntigravityConversation({ prompt, title = "", model = "inherit", projectId = null }) {
   const safeModel = sanitizeModel(model);
-  // 1. Prefer agentapi CLI in sidecar contexts (automatically scoped to Antigravity sidecar project)
+  const explicitProjectId = projectId ? String(projectId).trim() : null;
+
+  // Helper for ConversationService/CreateConversation (explicitly supports projectId per API contract)
+  const tryConversationService = async () => {
+    const reqBody = {
+      tags: ["telegram-bridge"],
+      prompt: [{ text: prompt }],
+    };
+    if (title) reqBody.title = title;
+    if (safeModel !== "inherit") reqBody.model = safeModel;
+    if (explicitProjectId) reqBody.projectId = explicitProjectId;
+
+    let res = await callConversationService("CreateConversation", reqBody);
+    if (!res.ok && reqBody.projectId && /project .*not[_ ]found|HTTP 404/i.test(String(res.error || ""))) {
+      delete reqBody.projectId;
+      res = await callConversationService("CreateConversation", reqBody);
+    }
+    if (!res.ok) return res;
+    return {
+      ok: true,
+      via: "conversation-service",
+      conversationId: res.data?.conversation?.id || null,
+    };
+  };
+
+  // When a specific projectId is explicitly requested and ConversationService is available,
+  // use CreateConversation first because it natively accepts projectId regardless of sidecar startup project.
+  if (explicitProjectId && hasConversationServiceEnv()) {
+    const csRes = await tryConversationService();
+    if (csRes.ok && csRes.conversationId) return csRes;
+  }
+
+  // 1. Prefer agentapi CLI in sidecar contexts (with explicit projectId override when chosen)
   if (resolveAgentApiInvocation()) {
     const args = ["new-conversation"];
     if (safeModel !== "inherit") args.push(`--model=${safeModel}`);
     if (title) args.push(`--title=${String(title).replace(/[\r\n]/g, " ").slice(0, 100)}`);
     args.push("--", String(prompt));
 
-    let res = await runAgentApi(args);
-    // If sidecar's startup ANTIGRAVITY_PROJECT_ID was deleted by the user, retry without stale projectId
+    let res = await runAgentApi(args, { projectId: explicitProjectId });
+    // If sidecar's startup or chosen ANTIGRAVITY_PROJECT_ID was deleted by the user, retry without stale projectId
     if (!res.ok && /project .*not[_ ]found/i.test(String(res.error || ""))) {
       res = await runAgentApi(args, { stripProjectEnv: true });
     }
@@ -232,28 +266,8 @@ export async function createAntigravityConversation({ prompt, title = "", model 
     }
   }
 
-  // 2. Fallback: ConversationService HTTP API (only pass explicit projectId so a deleted sidecar project never 404s)
-  const reqBody = {
-    tags: ["telegram-bridge"],
-    prompt: [{ text: prompt }],
-  };
-  if (title) reqBody.title = title;
-  if (model && model !== "inherit") reqBody.model = model;
-  if (projectId) {
-    reqBody.projectId = projectId;
-  }
-
-  let res = await callConversationService("CreateConversation", reqBody);
-  if (!res.ok && reqBody.projectId && /project .*not[_ ]found|HTTP 404/i.test(String(res.error || ""))) {
-    delete reqBody.projectId;
-    res = await callConversationService("CreateConversation", reqBody);
-  }
-  if (!res.ok) return res;
-  return {
-    ok: true,
-    via: "conversation-service",
-    conversationId: res.data?.conversation?.id || null,
-  };
+  // 2. Fallback: ConversationService HTTP API
+  return tryConversationService();
 }
 
 export async function sendToAntigravityConversation({ conversationId, content, model = "inherit", asUser = true }) {

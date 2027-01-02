@@ -37,10 +37,12 @@ import {
   VOICE_MODE_LABELS,
   deliverMenuScreen,
   ensureRoute,
+  getMergedProjects,
   getMergedSessions,
   recordLocalCommandStat,
   sendChatsPicker,
   sendModelsPicker,
+  sendProjectsPicker,
   sendStatusMessage,
   sendVoiceSettingsPicker,
 } from "./menus.mjs";
@@ -124,6 +126,134 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
       replyMarkup: buildInlineKeyboard([[{ text: "⬅️ Control Menu", callback_data: "act:menu" }]]),
     });
     return { handled: true, syncRes };
+  }
+
+  if (data === "act:projects" || data.startsWith("pjpg:")) {
+    recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Locked 1:1 — pick projects in #General",
+      });
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        editMessageId,
+        action: "switch",
+      });
+      return { handled: true, topicLocked: true };
+    }
+    const page = data.startsWith("pjpg:") ? Number(data.slice(5)) || 0 : 0;
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
+    await sendProjectsPicker(dataDir, loadConfig(dataDir), chatId, threadId, route, { page, editMessageId, forum });
+    return { handled: true };
+  }
+
+  if (data.startsWith("pj:")) {
+    recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Locked 1:1 — pick projects in #General",
+      });
+      return { handled: true, topicLocked: true };
+    }
+    const prefix = data.slice(3);
+    if (prefix === "auto") {
+      if (route) {
+        updateConfig(dataDir, (cfg) => {
+          const r = cfg.routes.find((item) => item.id === route.id);
+          if (r) {
+            r.projectId = "";
+            r.projectName = "";
+          }
+          return cfg;
+        });
+      }
+      await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Project: Auto (Default)" });
+      const freshCfg = loadConfig(dataDir);
+      const updatedRoute = freshCfg.routes.find((r) => r.id === route?.id) || route;
+      await sendStatusMessage(dataDir, freshCfg, chatId, threadId, updatedRoute, {
+        editMessageId,
+        forum: getForumContext(freshCfg, msg, updatedRoute),
+      });
+      return { handled: true, projectId: "" };
+    }
+
+    const projects = await getMergedProjects(dataDir, 80);
+    const match = projects.find((p) => p.id.startsWith(prefix));
+    if (!match) {
+      await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id, text: "Project not found" });
+      return { handled: true };
+    }
+    if (route) {
+      updateConfig(dataDir, (cfg) => {
+        const r = cfg.routes.find((item) => item.id === route.id);
+        if (r) {
+          r.projectId = match.id;
+          r.projectName = match.name;
+        }
+        return cfg;
+      });
+    }
+    await answerCallbackQuery(config.botToken, {
+      callbackQueryId: cbq.id,
+      text: `Project: ${match.name.slice(0, 30)}`,
+    });
+    const scopeHint =
+      forum.enabled && forum.isGeneral
+        ? `New topics &amp; chats started from <b>#General</b> will be created directly inside <b>${escapeHtml(match.name)}</b>.\nSend your task right here or open an existing chat from this project below:`
+        : `New chats started from here will be created inside <b>${escapeHtml(match.name)}</b>.`;
+    await deliverMenuScreen(config.botToken, {
+      chatId,
+      threadId,
+      editMessageId,
+      text: `📁 <b>Active Project: ${escapeHtml(match.name)}</b> <i>(${match.chatCount} chat${match.chatCount === 1 ? "" : "s"})</i>\n\n${scopeHint}`,
+      replyMarkup: buildInlineKeyboard([
+        [
+          { text: `📋 Chats in ${match.name.slice(0, 22)}`, callback_data: `chpj:${match.id.slice(0, 18)}:0` },
+          { text: "➕ New Chat", callback_data: "act:new" },
+        ],
+        [
+          { text: "📁 All Projects", callback_data: "act:projects" },
+          { text: "⬅️ Menu", callback_data: "act:menu" },
+        ],
+      ]),
+    });
+    return { handled: true, projectId: match.id, projectName: match.name };
+  }
+
+  if (data.startsWith("chpj:")) {
+    recordLocalCommandStat(dataDir);
+    if (forum.enabled && forum.isSubTopic) {
+      await answerCallbackQuery(config.botToken, {
+        callbackQueryId: cbq.id,
+        text: "Locked 1:1 — open chats from #General",
+      });
+      await sendTopicLockedNotice(dataDir, config.botToken, {
+        chatId,
+        threadId,
+        route,
+        generalUrl: forum.generalUrl,
+        editMessageId,
+        action: "switch",
+      });
+      return { handled: true, topicLocked: true };
+    }
+    const [, projPrefix, pageRaw] = data.split(":");
+    const projects = await getMergedProjects(dataDir, 80);
+    const match = projects.find((p) => p.id.startsWith(projPrefix || ""));
+    await answerCallbackQuery(config.botToken, { callbackQueryId: cbq.id });
+    await sendChatsPicker(dataDir, config.botToken, chatId, threadId, route, {
+      page: Number(pageRaw) || 0,
+      editMessageId,
+      forum,
+      projectId: match?.id || "",
+      projectName: match?.name || "",
+    });
+    return { handled: true };
   }
 
   if (data === "act:chats" || data.startsWith("chpg:")) {
@@ -358,6 +488,8 @@ export async function handleCallbackQuery(dataDir, config, cbq) {
           title: match.title,
           model: route.model,
           voiceMode: route.voiceMode,
+          projectId: match.projectId || route.projectId || "",
+          projectName: route.projectName || "",
         });
         if (!opened.ok) {
           await answerCallbackQuery(config.botToken, {

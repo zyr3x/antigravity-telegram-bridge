@@ -57,6 +57,7 @@ export async function dispatchPromptToAgent(dataDir, config, route, msg, promptT
       prompt: promptText,
       title,
       model: route.model || config.defaultModel || "inherit",
+      projectId: opts.projectId || route.projectId || null,
     });
     if (dispatchResult.ok && dispatchResult.conversationId) {
       conversationId = dispatchResult.conversationId;
@@ -388,6 +389,8 @@ export async function handleInboundMessageDispatch(dataDir, config, update, msg,
       topicTitle,
       model: route.model,
       voiceMode: route.voiceMode,
+      projectId: route.projectId || "",
+      projectName: route.projectName || "",
     });
     if (!created.ok) {
       await sendMessage(freshCfg.botToken, {
@@ -399,11 +402,12 @@ export async function handleInboundMessageDispatch(dataDir, config, update, msg,
       return { ok: false, error: created.error };
     }
 
+    const projBadge = route.projectName ? ` in <b>📁 ${escapeHtml(route.projectName)}</b>` : "";
     await sendMessage(freshCfg.botToken, {
       chatId: msg.chat.id,
       threadId: normalizeForumThreadId(msg),
       replyToMessageId: msg.message_id || null,
-      text: `✨ Opened topic <b>#${escapeHtml(created.topicName)}</b>`,
+      text: `✨ Opened topic <b>#${escapeHtml(created.topicName)}</b>${projBadge}`,
       replyMarkup: created.topicUrl
         ? buildInlineKeyboard([[{ text: `↗️ Open #${created.topicName.slice(0, 28)}`, url: created.topicUrl }]])
         : null,
