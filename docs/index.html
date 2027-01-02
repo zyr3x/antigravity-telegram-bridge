@@ -1212,6 +1212,7 @@
         <div class="nav-links">
           <a class="nav-hide-mobile" href="#playground">Live Mini App</a>
           <a class="nav-hide-mobile" href="#features">Capabilities</a>
+          <a class="nav-hide-mobile" href="#forum-hub">Forum Groups</a>
           <a class="nav-hide-mobile" href="#architecture">Architecture</a>
           <a class="nav-hide-mobile" href="#sdk">SDK</a>
           <a class="nav-hide-mobile" href="privacy.html">Privacy</a>
@@ -1511,8 +1512,8 @@
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8"/><path d="M8 13h5"/>
               </svg>
             </div>
-            <h3>Multi-Chat &amp; Forum Topics</h3>
-            <p>Bind Supergroup Forum Topics 1:1 to isolated workspaces (<code>#backend</code>, <code>#frontend</code>, <code>#ops</code>), enable <code>@mention</code> mode in team groups, and steer history via Reply-to-Route.</p>
+            <h3>Forum Topic Hub &amp; <code>/projects</code></h3>
+            <p>Turn a Telegram Forum Group into a live Antigravity sidebar: pick a project in <code>#General</code> with <code>/projects</code>, auto-spawn <code>1:1</code> locked topics named after bound chats via <code>/chats</code> or <code>/new</code>, and sync titles with <code>/sync_topics</code>.</p>
           </article>
 
           <article class="card">
@@ -1715,6 +1716,47 @@
             loading="lazy"
             decoding="async"
           />
+        </div>
+      </section>
+
+      <!-- Forum Group Workspace Setup (1 Topic = 1 Chat) -->
+      <section id="forum-hub" class="steps reveal-sec">
+        <h2>Forum Group Setup — 1 Topic = 1 Locked Chat</h2>
+        <p class="steps-sub">Turn any Telegram Forum Supergroup into an isolated multi-project cockpit driven from <code>#General</code> at <strong>0 LLM tokens</strong>.</p>
+        <div class="step-grid">
+          <div class="step">
+            <div class="step-num">1</div>
+            <strong>Enable Topics &amp; Promote Bot</strong>
+            <p>Create a Telegram Group, turn on <strong>Topics</strong> in Group Settings, add your bot, and promote it to <strong>Administrator</strong> with <strong>Manage Topics</strong> enabled (admin rights automatically let the bot read group messages).</p>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <strong>Launch Projects &amp; Chats from <code>#General</code></strong>
+            <p>In <code>#General</code>, run <code>/projects</code> to pick an Antigravity project, then run <code>/chats</code> (<code>📌 ↗️</code> jumps into open topics; <code>➕</code> auto-spawns a new topic named identically to the chat) — or send any message / <code>/new &lt;task&gt;</code> in <code>#General</code> to auto-create a fresh project-scoped topic.</p>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <strong>Locked 1:1 Sub-Topics &amp; Title Sync</strong>
+            <p>Inside sub-topics, switching or overwriting chats is strictly locked <code>1:1</code> so unrelated threads never mix. Tune <code>/model</code>, <code>/voice</code>, or <code>/mute</code> per topic, run <code>/sync_topics</code> to rename existing topics to match Antigravity titles, or toggle Hub mode anytime in <strong>Dashboard → Events</strong>.</p>
+          </div>
+        </div>
+        <div class="kpi-strip" style="margin-top:20px" aria-label="Per-route and group modes">
+          <div class="kpi-box">
+            <div class="kpi-val">💬 Interactive</div>
+            <div class="kpi-lbl">Full 2-way topic chat + Reply-to-Route &amp; optional <code>@mention</code> gate</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">📥 Capture Only</div>
+            <div class="kpi-lbl">0-token mobile intake straight into Antigravity Side Panel Inbox</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">🔔 Alerts Only</div>
+            <div class="kpi-lbl">1-way CI/deploy alert topic with Quiet Hours &amp; inline PNG cards</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-val">🔒 1:1 Topic Lock</div>
+            <div class="kpi-lbl">Sub-topics stay pinned; open or create new chats only from <code>#General</code></div>
+          </div>
         </div>
       </section>
 

@@ -70,6 +70,15 @@ ln -sf "$(pwd)/antigravity-telegram-bridge" ~/.gemini/config/plugins/telegram-br
 
 > **Upgrading from v1?** If your workspace already has a `.env` with `TG_BOT_TOKEN` and `TG_ADMIN_IDS`, the dashboard automatically offers **1-Click Import**.
 
+### Forum Group Workspace Setup (1 Topic = 1 Chat)
+
+1. Create a Telegram Group → enable **Topics** in Group Settings → add your bot as **Administrator** with **Manage Topics** enabled.
+2. Open **`#General`** in that group:
+   - Run `/projects` to choose an Antigravity project (all projects are discovered automatically).
+   - Run `/chats` to jump straight into already-open topics (`📌 ↗️`) or auto-create a new Topic named identically to any unbound chat (`➕`).
+   - Send any task directly in `#General` (or `/new <task>`) to auto-spawn a fresh Topic and project-scoped Antigravity conversation inside it.
+3. Sub-topics stay **locked 1:1** to their bound conversation (chat switching is blocked inside sub-topics; use `/model`, `/voice`, `/mute`, or `/sync_topics` to rename existing topics to match Antigravity titles). You can toggle Forum Topic Hub mode anytime in `#General` `/menu` or **Dashboard → Events**, and configure per-route modes (`Interactive`, `Capture Only`, `Alerts Only`, `@mention`-only) in **Dashboard → Routes**.
+
 ---
 
 ## Architecture (Zero Idle Tokens)
